@@ -1082,6 +1082,11 @@ export function ProjectScreen({ id }: { id: string }) {
               <Link href={`/p/${id}/map`} class="btn">
                 <HexGrid size={16} /> Hex map
               </Link>
+              {!needsRepository && (
+                <Link href={`/p/${id}/versions`} class="btn">
+                  <GitBranch size={16} /> Version graph
+                </Link>
+              )}
               <Link href={`/p/${id}/new`} class="btn-primary">
                 <Plus size={16} width={2.4} /> Create hex
               </Link>

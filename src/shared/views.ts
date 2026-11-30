@@ -1,3 +1,4 @@
+import type { HistoryCommit } from "./history.ts";
 import type { KindWorkflow, StatusInfo } from "./constants.ts";
 import type { Hex, Status } from "./schemas.ts";
 
@@ -95,6 +96,18 @@ export interface BaseBranchView {
   missing: boolean;
   /** Local branches, sorted, without Hexes' own `hx/` work branches. */
   branches: string[];
+}
+
+/** A project repository's recent history, laid out for the version graph. */
+export interface VersionHistory {
+  /** Newest first, in topological order, each in its lane. */
+  commits: HistoryCommit[];
+  /** The branch acting as main (lane 0), or null without one. */
+  mainBranch: string | null;
+  /** The checked-out commit. */
+  head: string | null;
+  /** More commits exist than were returned. */
+  truncated: boolean;
 }
 
 /** A hex as one cell of the project hex map. */

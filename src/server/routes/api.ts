@@ -171,6 +171,15 @@ export function apiRoutes(
     const { enabled } = AutoMergeSchema.parse(await c.req.json());
     return c.json(await service.setAutoMerge(c.req.param("id"), enabled));
   });
+  api.get("/projects/:id/history", async (c) => {
+    const limit = Number(c.req.query("limit"));
+    return c.json(
+      await service.versionHistory(
+        c.req.param("id"),
+        Number.isInteger(limit) && limit > 0 ? Math.min(limit, 2000) : undefined,
+      ),
+    );
+  });
   api.get(
     "/projects/:id/base-branch",
     async (c) => c.json(await service.baseBranch(c.req.param("id"))),
