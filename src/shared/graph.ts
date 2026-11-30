@@ -112,6 +112,12 @@ export function findProject(idx: HexIndex, prefix: string): Hex | undefined {
 
 export const PULL_REQUEST_KIND = "core.pull_request";
 
+/**
+ * The project meta key naming the branch that acts as main: work branches start from it and pull
+ * requests merge into it. Unset (or naming a branch that no longer exists): `main`, else `master`.
+ */
+export const MAIN_BRANCH_KEY = "git_main_branch";
+
 /** The project meta key holding the auto-merge setting: `"off"` turns it off. */
 export const AUTO_MERGE_KEY = "auto_merge";
 

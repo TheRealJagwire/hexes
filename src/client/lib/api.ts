@@ -9,6 +9,7 @@ import type {
 import type {
   AgentActivity,
   ApiError,
+  BaseBranchView,
   ChannelsState,
   CreateProjectResult,
   FactsQuery,
@@ -84,6 +85,11 @@ export const api = {
   /** Turns a project's auto-merge on or off; returns the project hex. */
   setAutoMerge: (id: string, enabled: boolean) =>
     request<Hex>("PUT", `/projects/${id}/auto-merge`, { enabled }),
+  /** The branch the project treats as main, and the local branches it could be. */
+  baseBranch: (id: string) => request<BaseBranchView>("GET", `/projects/${id}/base-branch`),
+  /** Makes `branch` the project's main (`create`: make it from the current main first). */
+  setBaseBranch: (id: string, branch: string | null, create = false) =>
+    request<BaseBranchView>("PUT", `/projects/${id}/base-branch`, { branch, create }),
   /** Gives a project its repository: forks `seedId` into `dir`, or uses `dir` as it is. */
   setProjectRepo: (id: string, dir: string, seedId?: string) =>
     request<Hex>("PUT", `/projects/${id}/repo`, seedId ? { dir, seedId } : { dir }),

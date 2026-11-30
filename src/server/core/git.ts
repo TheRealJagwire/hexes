@@ -102,12 +102,28 @@ export class Git {
     return (await this.try("show-ref", "--verify", "--quiet", `refs/heads/${name}`)).ok;
   }
 
-  /** `main`, else `master`, else `preferred` when given and present. */
+  /** `preferred` when given and present, else `main`, else `master`. */
   async mainBranch(preferred?: string): Promise<string> {
     for (const name of [preferred, "main", "master"]) {
       if (name && await this.branchExists(name)) return name;
     }
     throw new DomainError("This repository has no main or master branch", 409);
+  }
+
+  /** Local branch names, sorted. */
+  async branches(): Promise<string[]> {
+    const out = await this.run("for-each-ref", "--format=%(refname:short)", "refs/heads");
+    return out ? out.split("\n").sort() : [];
+  }
+
+  /** Whether `name` is allowed as a branch name. */
+  async isValidBranchName(name: string): Promise<boolean> {
+    return !name.startsWith("-") && (await this.try("check-ref-format", "--branch", name)).ok;
+  }
+
+  /** Creates `name` at `from` without switching to it. */
+  async createBranch(name: string, from: string): Promise<void> {
+    await this.run("branch", "--no-track", name, from);
   }
 
   /** The checked-out branch, or null when HEAD is detached. */
