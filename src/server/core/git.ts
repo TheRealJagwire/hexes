@@ -1,3 +1,4 @@
+import { LOG_FORMAT } from "../../shared/history.ts";
 import { DomainError } from "./errors.ts";
 
 export interface GitResult {
@@ -108,6 +109,23 @@ export class Git {
       if (name && await this.branchExists(name)) return name;
     }
     throw new DomainError("This repository has no main or master branch", 409);
+  }
+
+  /**
+   * Up to `limit` commits reachable from any local branch or tag, newest first in topological
+   * order, read with `LOG_FORMAT`. Empty in a repository without commits.
+   */
+  async log(limit: number): Promise<string> {
+    const r = await this.try(
+      "log",
+      "--branches",
+      "--tags",
+      "--topo-order",
+      "--decorate=short",
+      `--max-count=${limit}`,
+      `--format=${LOG_FORMAT}`,
+    );
+    return r.ok ? r.stdout : "";
   }
 
   /** Local branch names, sorted. */

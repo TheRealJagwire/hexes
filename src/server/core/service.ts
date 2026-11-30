@@ -84,6 +84,7 @@ import type {
   PullRequestDiff,
   RecentProject,
   SeedView,
+  VersionHistory,
   WorkspaceState,
 } from "../../shared/views.ts";
 import { parseUnifiedDiff } from "../../shared/diff.ts";
@@ -91,6 +92,7 @@ import { factsNear } from "../../shared/facts.ts";
 import { searchHexes } from "../../shared/search.ts";
 import { DomainError } from "./errors.ts";
 import { Git } from "./git.ts";
+import { assignLanes, parseLog } from "../../shared/history.ts";
 import { derivePrefix, generateId } from "./ids.ts";
 import { ensureMigrated } from "./migrate.ts";
 import { type MigrateResult, migrateToV2 } from "./migrate_v2.ts";
@@ -642,6 +644,31 @@ export class HexService {
       configured,
       missing: configured !== null && !all.includes(configured),
       branches: all.filter((b) => !b.startsWith("hx/") || b === configured),
+    };
+  }
+
+  /**
+   * The project repository's last `limit` commits across its local branches and tags, each placed
+   * in a lane for the version graph, with the branch acting as main down lane 0.
+   */
+  async versionHistory(projectId: string, limit = 300): Promise<VersionHistory> {
+    const idx = await this.index(projectId);
+    const project = this.require(idx, projectId);
+    if (project.kind !== "core.project") {
+      throw new DomainError(`No project with id ${projectId}`, 404);
+    }
+    const git = new Git((await this.repo(projectId)).dir);
+    await git.assertRepo();
+    const mainBranch = await this.mainBranchFor(git, project, idx).catch(() => null);
+    const mainSha = mainBranch ? await git.revParse(mainBranch) : null;
+    const head = await git.hasCommit("HEAD") ? await git.revParse("HEAD") : null;
+    const log = parseLog(await git.log(limit + 1));
+    const commits = log.slice(0, limit);
+    return {
+      commits: assignLanes(commits, mainSha),
+      mainBranch,
+      head,
+      truncated: log.length > limit,
     };
   }
 

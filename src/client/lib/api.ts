@@ -22,6 +22,7 @@ import type {
   PullRequestDiff,
   RecentProject,
   SeedView,
+  VersionHistory,
   WorkspaceState,
 } from "../../shared/views.ts";
 
@@ -85,6 +86,8 @@ export const api = {
   /** Turns a project's auto-merge on or off; returns the project hex. */
   setAutoMerge: (id: string, enabled: boolean) =>
     request<Hex>("PUT", `/projects/${id}/auto-merge`, { enabled }),
+  /** The project repository's recent commits, laid out for the version graph. */
+  versionHistory: (id: string) => request<VersionHistory>("GET", `/projects/${id}/history`),
   /** The branch the project treats as main, and the local branches it could be. */
   baseBranch: (id: string) => request<BaseBranchView>("GET", `/projects/${id}/base-branch`),
   /** Makes `branch` the project's main (`create`: make it from the current main first). */
