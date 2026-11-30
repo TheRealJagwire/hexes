@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defaultStatus, PEOPLE_ONLY, type Status } from "../../shared/constants.ts";
 import { DomainError } from "../../server/core/errors.ts";
-import { AUTO_MERGE_KEY, IDEA_KIND } from "../../shared/graph.ts";
+import { AUTO_MERGE_KEY, IDEA_KIND, MAIN_BRANCH_KEY } from "../../shared/graph.ts";
 import {
   CORE_KINDS,
   HexIdSchema,
@@ -35,11 +35,20 @@ async function refuseIdeas(s: HexService, ids: readonly string[]): Promise<void>
   }
 }
 
-/** Auto-merge decides whether work reaches main without a person: only people change it. */
+/**
+ * Auto-merge decides whether work reaches main without a person, and the main branch decides
+ * where it lands: only people change them.
+ */
 async function refuseAutoMergeSetting(s: HexService, id: string, key: string): Promise<void> {
   if (key === AUTO_MERGE_KEY && (await s.getHex(id)).kind === "core.project") {
     throw new DomainError(
       "Only a person turns auto-merge on or off. Ask the user to use the switch in Studio.",
+      403,
+    );
+  }
+  if (key === MAIN_BRANCH_KEY && (await s.getHex(id)).kind === "core.project") {
+    throw new DomainError(
+      "Only a person chooses the branch that acts as main. Ask the user to pick it in Studio.",
       403,
     );
   }

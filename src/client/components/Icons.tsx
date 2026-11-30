@@ -122,6 +122,14 @@ export function Logo({ size = 28 }: { size?: number }) {
 }
 
 /** A box with its lid on: archive. */
+export const GitBranch = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="6" cy="5" r="2.2" />
+    <circle cx="6" cy="19" r="2.2" />
+    <circle cx="18" cy="7" r="2.2" />
+    <path d="M6 7.2v9.6M18 9.2c0 5-6 4-11.2 7.8" />
+  </Svg>
+);
 export const Archive = (p: IconProps) => (
   <Svg {...p} width={1.8}>
     <path d="M3.5 4.5h17v4h-17zM5 8.5v11h14v-11M10 12.5h4" />

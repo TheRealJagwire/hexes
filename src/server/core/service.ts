@@ -26,6 +26,7 @@ import {
   type HexIndex,
   IDEA_KIND,
   isWorkKind,
+  MAIN_BRANCH_KEY,
   prefixOf,
   progressOf,
   projectHexes,
@@ -67,6 +68,7 @@ import {
   type UpdateSeedRequest,
 } from "../../shared/schemas.ts";
 import type {
+  BaseBranchView,
   CreateProjectResult,
   EpicView,
   FactHit,
@@ -615,6 +617,81 @@ export class HexService {
   }
 
   /**
+   * The branch a project treats as main (`meta.git_main_branch`, else `main`, else `master`) and
+   * the local branches a person could pick instead. Without a usable repository, no branches.
+   */
+  async baseBranch(projectId: string): Promise<BaseBranchView> {
+    const project = this.require(await this.index(projectId), projectId);
+    if (project.kind !== "core.project") {
+      throw new DomainError(`No project with id ${projectId}`, 404);
+    }
+    const configured = project.meta?.[MAIN_BRANCH_KEY] || null;
+    const none = { branch: null, configured, missing: false, branches: [] };
+    let git: Git;
+    try {
+      git = new Git((await this.repo(projectId)).dir);
+      await git.assertRepo();
+    } catch (e) {
+      if (e instanceof DomainError) return none;
+      throw e;
+    }
+    const all = await git.branches();
+    const branch = await git.mainBranch(configured ?? undefined).catch(() => null);
+    return {
+      branch,
+      configured,
+      missing: configured !== null && !all.includes(configured),
+      branches: all.filter((b) => !b.startsWith("hx/") || b === configured),
+    };
+  }
+
+  /**
+   * Makes `branch` the project's main: where work branches start and pull requests merge. With
+   * `create`, the branch is first made from the current main; otherwise it must exist. `null`
+   * goes back to `main`/`master`. Open pull requests keep the target they were opened with. A
+   * person's setting.
+   */
+  async setBaseBranch(
+    projectId: string,
+    branch: string | null,
+    create = false,
+  ): Promise<BaseBranchView> {
+    const name = branch?.trim() || null;
+    const idx = await this.index(projectId);
+    const project = this.require(idx, projectId);
+    if (project.kind !== "core.project") {
+      throw new DomainError(`No project with id ${projectId}`, 404);
+    }
+    if (name) {
+      const git = new Git((await this.repo(projectId)).dir);
+      await git.assertRepo();
+      await git.serial(async () => {
+        if (create) {
+          if (!await git.isValidBranchName(name)) {
+            throw new DomainError(`"${name}" is not a valid branch name`, 422);
+          }
+          if (await git.branchExists(name)) {
+            throw new DomainError(`A branch named ${name} already exists`, 409);
+          }
+          await git.createBranch(name, await this.mainBranchFor(git, project, idx));
+        } else if (!await git.branchExists(name)) {
+          throw new DomainError(`This repository has no branch named ${name}`, 404);
+        }
+      });
+    }
+    await this.mutate(projectId, (hexes) => {
+      const p = this.require(buildIndex(hexes), projectId);
+      const meta = { ...p.meta };
+      if (name) meta[MAIN_BRANCH_KEY] = name;
+      else delete meta[MAIN_BRANCH_KEY];
+      p.meta = meta;
+      p.lastUpdatedAtTimeInMs = this.now();
+      return p;
+    });
+    return await this.baseBranch(projectId);
+  }
+
+  /**
    * Archives an epic (`meta.archived` = the time) once every story it depends on is finished, or
    * unarchives it. Unarchiving is always allowed.
    */
@@ -1079,7 +1156,7 @@ export class HexService {
 
   private async mainBranchFor(git: Git, hex: Hex, idx: HexIndex): Promise<string> {
     const project = findProject(idx, prefixOf(hex.id) ?? "");
-    return await git.mainBranch(project?.meta?.git_main_branch);
+    return await git.mainBranch(project?.meta?.[MAIN_BRANCH_KEY]);
   }
 
   /**

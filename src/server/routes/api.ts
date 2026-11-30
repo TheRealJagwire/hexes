@@ -35,6 +35,10 @@ const OpenPullRequestSchema = z.object({
   description: z.string().optional(),
 });
 const AutoMergeSchema = z.object({ enabled: z.boolean() });
+const BaseBranchSchema = z.object({
+  branch: z.string().nullable(),
+  create: z.boolean().default(false),
+});
 const ArchivedSchema = z.object({ archived: z.boolean() });
 /** A recent entry: `dir` is empty for a v2 project (all of them now), a folder for an old v1 entry. */
 const RecentProjectSchema = z.object({
@@ -166,6 +170,14 @@ export function apiRoutes(
   api.put("/projects/:id/auto-merge", async (c) => {
     const { enabled } = AutoMergeSchema.parse(await c.req.json());
     return c.json(await service.setAutoMerge(c.req.param("id"), enabled));
+  });
+  api.get(
+    "/projects/:id/base-branch",
+    async (c) => c.json(await service.baseBranch(c.req.param("id"))),
+  );
+  api.put("/projects/:id/base-branch", async (c) => {
+    const { branch, create } = BaseBranchSchema.parse(await c.req.json());
+    return c.json(await service.setBaseBranch(c.req.param("id"), branch, create));
   });
   api.get("/projects/:id/facts", async (c) => {
     const q = c.req.query();

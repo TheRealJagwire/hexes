@@ -85,6 +85,18 @@ export interface ProjectView {
   needsRepository: boolean;
 }
 
+/** The branch a project treats as main, and the local branches it could be. */
+export interface BaseBranchView {
+  /** The branch work starts from and merges into now; null without a usable repository. */
+  branch: string | null;
+  /** `meta.git_main_branch`, when a person chose one. */
+  configured: string | null;
+  /** The configured branch is gone, so `branch` fell back to main or master. */
+  missing: boolean;
+  /** Local branches, sorted, without Hexes' own `hx/` work branches. */
+  branches: string[];
+}
+
 /** A hex as one cell of the project hex map. */
 export interface GraphNode {
   id: string;

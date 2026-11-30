@@ -2,7 +2,13 @@ import type { ComponentChildren } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { roleOf } from "../../shared/constants.ts";
-import { AUTO_MERGE_KEY, canArchiveEpic, isArchived, statusSummary } from "../../shared/graph.ts";
+import {
+  AUTO_MERGE_KEY,
+  canArchiveEpic,
+  isArchived,
+  MAIN_BRANCH_KEY,
+  statusSummary,
+} from "../../shared/graph.ts";
 import type { Hex } from "../../shared/schemas.ts";
 import type {
   AgentActivity,
@@ -30,6 +36,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
+  GitBranch,
   HexGrid,
   Plus,
   Unarchive,
@@ -698,7 +705,12 @@ export function ProjectHeader(
  * tooltip (on hover or keyboard focus) says so.
  */
 function AutoMergeToggle(
-  { projectId, on, onChange }: { projectId: string; on: boolean; onChange: () => void },
+  { projectId, on, onChange, base }: {
+    projectId: string;
+    on: boolean;
+    onChange: () => void;
+    base: string;
+  },
 ) {
   const [busy, setBusy] = useState(false);
   const toggle = async () => {
@@ -713,7 +725,7 @@ function AutoMergeToggle(
     setBusy(false);
   };
   return (
-    <div class="group relative ml-auto flex items-center">
+    <div class="group relative flex items-center">
       <button
         type="button"
         role="switch"
@@ -745,13 +757,117 @@ function AutoMergeToggle(
         class="pointer-events-none invisible absolute right-0 top-full z-20 mt-2 w-72 rounded-lg border border-line-strong bg-panel px-3.5 py-2.5 text-[13px] leading-normal text-ink-2 opacity-0 shadow-lg transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
       >
         <strong class="text-ink">Auto-merge is {on ? "on" : "off"}.</strong>{" "}
-        When on, Studio merges each pull request into main as soon as it's opened, with no review,
-        and brings the other open branches up to date. When off, pull requests wait for someone to
-        review and merge them.
+        When on, Studio merges each pull request into <span class="font-mono">{base}</span>{" "}
+        as soon as it's opened, with no review, and brings the other open branches up to date. When
+        off, pull requests wait for someone to review and merge them.
       </span>
     </div>
   );
 }
+
+/**
+ * The branch the project treats as main, under the auto-merge switch: work branches start from
+ * it and pull requests merge into it. A person can pick any local branch (a long-lived feature
+ * branch, say) or make a new one from the current main. Hidden until the project has a repository.
+ */
+function BaseBranchPicker({ projectId, repo }: { projectId: string; repo: string | undefined }) {
+  const res = useResource(() => api.baseBranch(projectId), [projectId, repo]);
+  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState("");
+  const view = res.status === "ready" ? res.data : null;
+  if (!view?.branch) return null;
+  const current = view.branch;
+
+  const save = async (branch: string, create = false) => {
+    setBusy(true);
+    try {
+      await api.setBaseBranch(projectId, branch, create);
+      notify(create ? `Created ${branch}; it now acts as main` : `${branch} now acts as main`);
+      setCreating(false);
+      setDraft("");
+      if (res.status === "ready") res.reload();
+    } catch (e) {
+      notifyError(e);
+    }
+    setBusy(false);
+  };
+
+  const pill =
+    "inline-flex min-h-9 items-center gap-2 rounded-full border border-solid border-line-strong bg-transparent py-1 pl-2.5 pr-3 text-ink-2";
+  if (creating) {
+    return (
+      <form
+        class="flex items-center gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (draft.trim()) void save(draft.trim(), true);
+        }}
+      >
+        <label class={`${pill} focus-within:border-accent`}>
+          <GitBranch size={14} />
+          <span class="sr-only">New branch name, made from {current}</span>
+          <input
+            autoFocus
+            value={draft}
+            disabled={busy}
+            onInput={(e) => setDraft(e.currentTarget.value)}
+            onKeyDown={(e) => e.key === "Escape" && setCreating(false)}
+            placeholder={`new branch from ${current}`}
+            class="w-48 border-0 bg-transparent p-0 font-mono text-xs text-ink outline-none"
+          />
+        </label>
+        <button type="submit" class="btn" disabled={busy || !draft.trim()}>Create</button>
+        <button type="button" class="btn" disabled={busy} onClick={() => setCreating(false)}>
+          Cancel
+        </button>
+      </form>
+    );
+  }
+  const options = view.branches.includes(current) ? view.branches : [current, ...view.branches];
+  return (
+    <div class="group relative flex flex-col items-end gap-1">
+      <label class={`${pill} hover:text-ink focus-within:border-accent`}>
+        <GitBranch size={14} />
+        <span class="font-mono text-xs font-medium">main is</span>
+        <select
+          aria-describedby="base-branch-tip"
+          disabled={busy}
+          value={current}
+          onChange={(e) => {
+            const value = e.currentTarget.value;
+            if (value === NEW_BRANCH) {
+              e.currentTarget.value = current;
+              setCreating(true);
+            } else if (value !== current) void save(value);
+          }}
+          class="max-w-56 cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-xs font-semibold text-ink outline-none disabled:opacity-50"
+        >
+          {options.map((b) => <option key={b} value={b}>{b}</option>)}
+          <option value={NEW_BRANCH}>+ New branch…</option>
+        </select>
+      </label>
+      {view.missing && (
+        <span class="font-mono text-[11px] text-muted" role="status">
+          {view.configured} is gone; using {current}
+        </span>
+      )}
+      <span
+        id="base-branch-tip"
+        role="tooltip"
+        class="pointer-events-none invisible absolute right-0 top-full z-20 mt-2 w-72 rounded-lg border border-line-strong bg-panel px-3.5 py-2.5 text-[13px] leading-normal text-ink-2 opacity-0 shadow-lg transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+      >
+        <strong class="text-ink">
+          <span class="font-mono">{current}</span> acts as main.
+        </strong>{" "}
+        Work branches start from it and pull requests merge into it. Pick a long-lived feature
+        branch to collect work there instead. Pull requests already open keep their target.
+      </span>
+    </div>
+  );
+}
+
+const NEW_BRANCH = "\u0000new";
 
 /** The project statement, cut off after about ten lines; the full text lives on the hex's own page. */
 function ClampedDescription({ text, href }: { text: string; href: string }) {
@@ -952,10 +1068,10 @@ export function ProjectScreen({ id }: { id: string }) {
     autoMerge,
     needsRepository,
   } = res.data;
-  // Auto-merge has its own switch below.
+  // Auto-merge and the branch acting as main have their own controls below.
   const repoPath = project.meta?.repo_path;
   const meta = Object.entries(project.meta ?? {}).filter(([k]) =>
-    k !== AUTO_MERGE_KEY && k !== "repo_path" && k !== "schema_version"
+    k !== AUTO_MERGE_KEY && k !== MAIN_BRANCH_KEY && k !== "repo_path" && k !== "schema_version"
   );
   return (
     <Working.Provider value={working}>
@@ -985,7 +1101,15 @@ export function ProjectScreen({ id }: { id: string }) {
                 {project.id}
               </Link>
               <CopyButton text={project.id} />
-              <AutoMergeToggle projectId={id} on={autoMerge} onChange={res.reload} />
+              <div class="ml-auto flex flex-col items-end gap-2">
+                <AutoMergeToggle
+                  projectId={id}
+                  on={autoMerge}
+                  onChange={res.reload}
+                  base={project.meta?.[MAIN_BRANCH_KEY] || "main"}
+                />
+                <BaseBranchPicker projectId={id} repo={repoPath} />
+              </div>
             </div>
             <h1 class="m-0 text-[40px] font-bold leading-[1.12] tracking-[-0.02em]">
               {project.title}
