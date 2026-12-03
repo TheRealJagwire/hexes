@@ -1,5 +1,5 @@
 import type { VersionHistory } from "../../shared/views.ts";
-import type { GraphCommit } from "../components/GitGraph.tsx";
+import { type GraphCommit, LANES } from "../components/GitGraph.tsx";
 import { relativeTime } from "./format.ts";
 
 /** The graph's drawing width; the SVG scales to the page from it. */
@@ -40,4 +40,36 @@ export function toGraphCommits(history: VersionHistory, now = Date.now()): Graph
       time: relativeTime(c.at, now),
     };
   });
+}
+
+/** One entry of the version graph's key: a lane color and the branches drawn in it. */
+export interface LegendEntry {
+  /** A lane drawn in this color, for `laneColor`. */
+  lane: number;
+  /** Branch names, newest first; the branch acting as main leads its entry. */
+  branches: string[];
+  /** Commits in this color whose branch the history doesn't name. */
+  unnamed: number;
+}
+
+/**
+ * The key for the version graph: one entry per color in use, in lane order. Colors repeat once
+ * there are more lanes than colors, and lanes are reused after a branch merges, so one color can
+ * stand for several branches.
+ */
+export function legendOf(history: VersionHistory): LegendEntry[] {
+  const byColor = new Map<number, LegendEntry>();
+  for (const c of history.commits) {
+    const color = c.lane % LANES.length;
+    let entry = byColor.get(color);
+    if (!entry) byColor.set(color, entry = { lane: color, branches: [], unnamed: 0 });
+    if (!c.branch) entry.unnamed++;
+    else if (!entry.branches.includes(c.branch)) entry.branches.push(c.branch);
+  }
+  const main = history.mainBranch;
+  for (const entry of byColor.values()) {
+    const i = main ? entry.branches.indexOf(main) : -1;
+    if (i > 0) entry.branches.unshift(...entry.branches.splice(i, 1));
+  }
+  return [...byColor.values()].sort((a, b) => a.lane - b.lane);
 }

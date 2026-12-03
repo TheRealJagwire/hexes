@@ -92,7 +92,7 @@ import { factsNear } from "../../shared/facts.ts";
 import { searchHexes } from "../../shared/search.ts";
 import { DomainError } from "./errors.ts";
 import { Git } from "./git.ts";
-import { assignLanes, parseLog } from "../../shared/history.ts";
+import { assignLanes, nameBranches, parseLog } from "../../shared/history.ts";
 import { derivePrefix, generateId } from "./ids.ts";
 import { ensureMigrated } from "./migrate.ts";
 import { type MigrateResult, migrateToV2 } from "./migrate_v2.ts";
@@ -665,7 +665,7 @@ export class HexService {
     const log = parseLog(await git.log(limit + 1));
     const commits = log.slice(0, limit);
     return {
-      commits: assignLanes(commits, mainSha),
+      commits: nameBranches(assignLanes(commits, mainSha), mainBranch),
       mainBranch,
       head,
       truncated: log.length > limit,

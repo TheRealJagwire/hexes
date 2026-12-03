@@ -17,6 +17,53 @@ export interface LogCommit {
 export interface HistoryCommit extends LogCommit {
   /** Column in the graph: 0 is the branch acting as main. */
   lane: number;
+  /** The branch this commit was made on, as far as the history tells; null when it can't. */
+  branch?: string | null;
+}
+
+/** The branch a merge commit's subject names: `Merge branch 'x'`, `Merge x: …`, `… from x`. */
+export function mergedBranchName(subject: string): string | null {
+  const pr = /^Merge pull request #\d+ from (\S+)/.exec(subject);
+  if (pr) return pr[1]!;
+  const m = /^Merge (?:remote-tracking )?(?:branch )?'?([^'\s:]+)'?/.exec(subject);
+  return m ? m[1]! : null;
+}
+
+/**
+ * Names the branch each placed commit (newest first) was made on. Lane 0 is `mainBranch`. In other
+ * lanes a line of commits takes the name of the local branch at its top, else the branch its merge
+ * commit names, and each commit below passes its name down its first-parent line.
+ */
+export function nameBranches(
+  commits: HistoryCommit[],
+  mainBranch: string | null,
+): HistoryCommit[] {
+  const names = new Map<string, string | null>();
+  // The merge that brought each commit in as a non-first parent, and each commit's first-parent
+  // child in the same lane: both are newer, so already named when the commit is reached.
+  const mergedBy = new Map<string, string>();
+  const childInLane = new Map<string, string>();
+  const lanes = new Map(commits.map((c) => [c.sha, c.lane]));
+  for (const c of commits) {
+    c.parents.forEach((p, k) => {
+      if (k > 0) mergedBy.set(p, c.subject);
+      else if (lanes.get(p) === c.lane && !childInLane.has(p)) childInLane.set(p, c.sha);
+    });
+  }
+  return commits.map((c) => {
+    let name: string | null;
+    if (c.lane === 0 && mainBranch) name = mainBranch;
+    else {
+      const child = childInLane.get(c.sha);
+      const local = c.branches.find((b) => !b.includes("/") || b.startsWith("hx/")) ??
+        c.branches.find((b) => !b.startsWith("origin/"));
+      const merge = mergedBy.get(c.sha);
+      name = local ?? (child ? names.get(child) ?? null : null) ??
+        (merge ? mergedBranchName(merge) : null) ?? c.branches[0] ?? null;
+    }
+    names.set(c.sha, name);
+    return { ...c, branch: name };
+  });
 }
 
 /**

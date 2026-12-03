@@ -1,6 +1,12 @@
 import { assertEquals } from "@std/assert";
-import { assignLanes, type LogCommit, parseLog } from "../src/shared/history.ts";
-import { toGraphCommits } from "../src/client/lib/version-graph.ts";
+import {
+  assignLanes,
+  type LogCommit,
+  mergedBranchName,
+  nameBranches,
+  parseLog,
+} from "../src/shared/history.ts";
+import { legendOf, toGraphCommits } from "../src/client/lib/version-graph.ts";
 import { createApp } from "../src/server/app.ts";
 import { fixture, git, initRepo } from "./helpers.ts";
 
@@ -86,4 +92,40 @@ Deno.test("the history endpoint lays out the project repository", async () => {
   } finally {
     await f.cleanup();
   }
+});
+
+Deno.test("each commit is named after its branch, merged ones from the merge subject", () => {
+  const named = nameBranches(
+    assignLanes(
+      [
+        { ...c("m3", "m2", "f2"), subject: "Merge hx/feat: Feature" },
+        c("f2", "f1"),
+        c("m2", "m1", "g1"),
+        { ...c("g1", "m1"), branches: ["live"] },
+        c("f1", "m1"),
+        c("m1"),
+      ],
+      "m3",
+    ),
+    "main",
+  );
+  assertEquals(named.map((x) => [x.sha, x.branch]), [
+    ["m3", "main"],
+    ["f2", "hx/feat"],
+    ["m2", "main"],
+    ["g1", "live"],
+    ["f1", "hx/feat"],
+    ["m1", "main"],
+  ]);
+  assertEquals(mergedBranchName("Merge branch 'feature/x' into main"), "feature/x");
+  assertEquals(mergedBranchName("Merge pull request #12 from someone/fix-it"), "someone/fix-it");
+  assertEquals(mergedBranchName("Add a thing"), null);
+
+  const legend = legendOf({ commits: named, mainBranch: "main", head: null, truncated: false });
+  // live overlaps hx/feat, so it takes a third lane and color.
+  assertEquals(legend.map((e) => [e.lane, e.branches]), [
+    [0, ["main"]],
+    [1, ["hx/feat"]],
+    [2, ["live"]],
+  ]);
 });

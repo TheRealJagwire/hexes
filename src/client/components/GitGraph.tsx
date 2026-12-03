@@ -23,7 +23,7 @@ export interface GraphCommit {
 }
 
 /** Lane colors, from the theme tokens so they follow the light/dark switch. */
-const LANES = [
+export const LANES = [
   { line: "var(--blessed)", bg: "var(--blessed-bg)" },
   { line: "var(--verified)", bg: "var(--verified-bg)" },
   { line: "var(--blocked)", bg: "var(--blocked-bg)" },
@@ -33,7 +33,8 @@ const LANES = [
   { line: "var(--draft)", bg: "var(--draft-bg)" },
 ] as const;
 
-const laneColor = (lane: number) => LANES[lane % LANES.length] ?? LANES[0];
+/** A lane's line and pill colors; lanes past the last color reuse them from the start. */
+export const laneColor = (lane: number) => LANES[lane % LANES.length] ?? LANES[0];
 
 /** Pill text is monospace, so its width is known without measuring the DOM. */
 const MONO_CHAR = 7.2;
