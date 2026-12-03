@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { theme, toggleTheme } from "../lib/theme.ts";
 import { Link } from "../lib/router.tsx";
 import { Logo, Moon, Sun } from "./Icons.tsx";
@@ -39,12 +40,34 @@ export function Brand({ asLink = true }: { asLink?: boolean }) {
     : <div class="flex items-center gap-3">{inner}</div>;
 }
 
+/**
+ * The top bar. It stays pinned to the top of the window while the page scrolls under it, and keeps
+ * the page's scroll padding equal to its height, so anything scrolled into view (a hex Claude is
+ * working on, a focused field) lands below it instead of behind it.
+ */
 export function Header(
   { children, compact = false }: { children?: ComponentChildren; compact?: boolean },
 ) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const measure = () => {
+      root.style.scrollPaddingTop = `${el.offsetHeight}px`;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.scrollPaddingTop = "";
+    };
+  }, []);
   return (
     <header
-      class={`flex flex-wrap items-center justify-between gap-4 border-b border-line px-8 ${
+      ref={ref}
+      class={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4 border-b border-line bg-bg px-8 ${
         compact ? "py-3.5" : "py-[18px]"
       }`}
     >
