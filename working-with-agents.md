@@ -343,9 +343,9 @@ description: Pick up and execute the next ready hex, then close it out and repor
    hexes with `get_hex_by_id` when the description is not self-sufficient.
 3. Claim it on its own branch: `start_work_branch` (story, substory, bug, …; it also sets
    `in_progress`). Other kinds: `update_hex_status` → `in_progress`. When a subagent picks up the
-   hex, name the subagent after it: the hex's id, then its title (`hx-hexes-a6f Open the folder
-   picker from WSL`), as the agent's name or description, whichever the tool takes. The id comes
-   first, so a name the tool shortens still says which hex the agent is on.
+   hex, name the subagent after it, as its name or description (whichever the tool takes): the hex's
+   id, then its title, e.g. `hx-hexes-a6f Open the folder picker from WSL`. The id comes first, so a
+   name the tool shortens still says which hex the agent is on.
 4. Do the work in the codebase and commit it on that branch.
 5. Verify (tests, build, manual check). Then `open_pull_request`; the hex moves to `in_review` by
    itself.
