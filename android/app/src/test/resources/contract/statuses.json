@@ -179,6 +179,34 @@
           "ended"
         ],
         "promoteTo": null
+      },
+      "core.workflow": {
+        "statuses": [
+          "available",
+          "retired"
+        ],
+        "promoteTo": null
+      },
+      "core.workflow_item": {
+        "statuses": [
+          "available",
+          "retired"
+        ],
+        "promoteTo": null
+      },
+      "core.workflow_instance": {
+        "statuses": [
+          "running",
+          "ended"
+        ],
+        "promoteTo": null
+      },
+      "core.workflow_item_instance": {
+        "statuses": [
+          "running",
+          "ended"
+        ],
+        "promoteTo": null
       }
     },
     "default": {

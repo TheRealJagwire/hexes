@@ -106,6 +106,16 @@ export const HexGrid = (p: IconProps) => (
   </Svg>
 );
 
+/** Three steps joined left to right: workflows. */
+export const Flow = (p: IconProps) => (
+  <Svg {...p} width={1.8}>
+    <rect x="2.5" y="9" width="5" height="6" rx="1.2" />
+    <rect x="9.5" y="9" width="5" height="6" rx="1.2" />
+    <rect x="16.5" y="9" width="5" height="6" rx="1.2" />
+    <path d="M7.5 12h2M14.5 12h2" />
+  </Svg>
+);
+
 export const Bot = (p: IconProps) => (
   <Svg {...p}>
     <rect x="4" y="8" width="16" height="12" rx="3" />

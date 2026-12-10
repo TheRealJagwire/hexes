@@ -3,12 +3,12 @@
   "body": [
     {
       "hex": {
-        "id": "hx-seed-0e0",
+        "id": "hx-seed-844",
         "title": "Deno starter",
         "description": "Deno + Hono + Preact; tests and lint set up. Good for small web apps.",
         "kind": "core.seed",
-        "createdAtTimeInMs": 1700000012000,
-        "lastUpdatedAtTimeInMs": 1700000012000,
+        "createdAtTimeInMs": 1700000021000,
+        "lastUpdatedAtTimeInMs": 1700000021000,
         "status": "available",
         "meta": {
           "git_url": "https://example.com/deno-starter.git",

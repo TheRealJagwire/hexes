@@ -349,3 +349,88 @@ export interface AgentInstancesView {
   agents: AgentInstanceView[];
   now: number;
 }
+
+/** One step of a workflow, with how long it usually takes in this project. */
+export interface WorkflowStepView {
+  /** The `core.workflow_item` hex. */
+  id: string;
+  key: string;
+  title: string;
+  description: string;
+  statuses: Status[];
+  waiting: boolean;
+  status: Status;
+  /** Mean time of the finished item instances of this step, in this project; null with none. */
+  averageMs: number | null;
+  /** How many finished item instances the average is over. */
+  samples: number;
+}
+
+/** A `core.workflow` definition as loaded into a project. */
+export interface WorkflowView {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  /** `builtin`, or the repository file it was read from. */
+  source: string;
+  kinds: string[];
+  /** `available`, or `retired` once its definition is gone. */
+  status: Status;
+  /** Live steps in order, then retired ones. */
+  steps: WorkflowStepView[];
+  /** Hexes it tracks now: its running instances. */
+  running: number;
+}
+
+/** `sync_workflows`: the project's workflows after reading their definitions again. */
+export interface WorkflowSyncResult {
+  workflows: WorkflowView[];
+  /** Files that could not be read, or definitions with something odd about them. */
+  warnings: string[];
+}
+
+/** One pass of a tracked hex through a step: a `core.workflow_item_instance`. */
+export interface WorkflowItemInstanceView {
+  id: string;
+  /** The step (`core.workflow_item`). */
+  itemId: string;
+  key: string;
+  title: string;
+  waiting: boolean;
+  /** `running` while the hex is in this step, `ended` once it left. */
+  status: Status;
+  startedAt: number;
+  endedAt: number | null;
+  /** Time in the step: until it ended, or until now. */
+  elapsedMs: number;
+  /** The step's average in this project, over its other, finished item instances. */
+  averageMs: number | null;
+  samples: number;
+  /** `elapsedMs / averageMs`: above 1 is slower than usual. Null without an average. */
+  ratio: number | null;
+}
+
+/** Where a hex stands in its workflow: a `core.workflow_instance`. */
+export interface WorkflowInstanceView {
+  id: string;
+  workflowId: string;
+  slug: string;
+  workflowTitle: string;
+  /** The hex it tracks. */
+  subject: HexSummary;
+  /** `running` while the hex is open, `ended` once it is finished or archived. */
+  status: Status;
+  startedAt: number;
+  endedAt: number | null;
+  /** The step it is in now; null when its status is in no step (or it ended). */
+  current: WorkflowItemInstanceView | null;
+  /** Every step it went through, oldest first, the current one last. */
+  history: WorkflowItemInstanceView[];
+}
+
+/** `get_workflow_instances`: a project's tracked hexes, the slowest against their average first. */
+export interface WorkflowInstancesView {
+  instances: WorkflowInstanceView[];
+  now: number;
+}

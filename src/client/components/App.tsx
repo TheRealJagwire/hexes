@@ -10,6 +10,7 @@ import { HexScreen } from "../screens/Hex.tsx";
 import { ProjectScreen } from "../screens/Project.tsx";
 import { HexMapScreen } from "../screens/HexMap.tsx";
 import { VersionGraphScreen } from "../screens/VersionGraph.tsx";
+import { WorkflowsScreen } from "../screens/Workflows.tsx";
 import { DiffScreen } from "../screens/PullRequests.tsx";
 import { Projects } from "../screens/Projects.tsx";
 import { Seeds } from "../screens/Seeds.tsx";
@@ -74,6 +75,7 @@ function Routes() {
     return <CreateHex projectId={m.id as string} emergedFrom={query.get("emergedFrom")} />;
   }
   if ((m = matchPath("/p/:id/map", path))) return <HexMapScreen id={m.id as string} />;
+  if ((m = matchPath("/p/:id/workflows", path))) return <WorkflowsScreen id={m.id as string} />;
   if ((m = matchPath("/p/:id/versions", path))) {
     return <VersionGraphScreen id={m.id as string} />;
   }

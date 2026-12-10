@@ -28,6 +28,7 @@ import {
   ThemeToggle,
 } from "../components/Layout.tsx";
 import { ProjectHeader } from "./Project.tsx";
+import { HexWorkflowPanel } from "./Workflows.tsx";
 import { PullRequestPanel, WorkPanel } from "./PullRequests.tsx";
 
 const STATUS_TEXT: Record<Status, string> = {
@@ -858,6 +859,7 @@ export function HexScreen({ id }: { id: string }) {
             items={view.dependedOnBy}
             footer={view.emergedHere}
           />
+          {view.projectId && <HexWorkflowPanel hexId={hex.id} projectId={view.projectId} />}
           {view.facts.length > 0 && <RelatedPanel id="facts-h" title="Facts" items={view.facts} />}
           <DeletePanel key={hex.id} view={view} />
         </aside>

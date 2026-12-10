@@ -25,6 +25,7 @@ import {
   hasRepository,
   type HexIndex,
   IDEA_KIND,
+  isBookkeeping,
   isWorkKind,
   MAIN_BRANCH_KEY,
   prefixOf,
@@ -61,6 +62,9 @@ import {
   SEED_KIND,
   SEED_PREFIX,
   waitsOnDependencies,
+  WF_SUBJECT_ID_KEY,
+  WORKFLOW_INSTANCE_KIND,
+  WORKFLOW_ITEM_INSTANCE_KIND,
 } from "../../shared/constants.ts";
 import {
   type CreateHexRequest,
@@ -92,6 +96,10 @@ import type {
   RecentProject,
   SeedView,
   VersionHistory,
+  WorkflowInstancesView,
+  WorkflowInstanceView,
+  WorkflowSyncResult,
+  WorkflowView,
   WorkspaceState,
 } from "../../shared/views.ts";
 import { parseUnifiedDiff } from "../../shared/diff.ts";
@@ -104,6 +112,15 @@ import { derivePrefix, generateId } from "./ids.ts";
 import { ensureMigrated } from "./migrate.ts";
 import { type MigrateResult, migrateToV2 } from "./migrate_v2.ts";
 import { HexFile, ProjectFile } from "./store.ts";
+import {
+  hasWorkflows,
+  installDefinitions,
+  loadDefinitions,
+  type MakeHex,
+  trackWorkflows,
+  WorkflowData,
+} from "./workflows.ts";
+import { isWorkflowKind } from "../../shared/workflows.ts";
 import { gitInit, resolveDir, type Workspace } from "./workspace.ts";
 
 export interface SearchQuery {
@@ -496,9 +513,34 @@ export class HexService {
     return buildIndex(await (await this.workspace.fileFor(scope)).read());
   }
 
-  /** Changes the data file holding `scope`, a hex or project id (found by its prefix). */
+  /**
+   * Changes the data file holding `scope`, a hex or project id (found by its prefix). Every change
+   * then brings workflow tracking up to date, loading a project's workflows the first time.
+   */
   private async mutate<T>(scope: string, fn: (hexes: Hex[]) => T | Promise<T>): Promise<T> {
-    return (await this.workspace.fileFor(scope)).mutate(fn);
+    const file = await this.workspace.fileFor(scope);
+    return await file.mutate(async (hexes) => {
+      const result = await fn(hexes);
+      await this.trackWorkflows(file, hexes);
+      return result;
+    });
+  }
+
+  private async trackWorkflows(file: HexFile | ProjectFile, hexes: Hex[]): Promise<void> {
+    const t = this.now();
+    const make: MakeHex = (o) => this.newHex(hexes, o);
+    for (const project of projects(buildIndex(hexes))) {
+      const prefix = prefixOf(project.id);
+      if (!prefix || prefix === STUDIO_PREFIX || hasWorkflows(hexes, prefix)) continue;
+      const loaded = await loadDefinitions(this.workflowDir(file, project));
+      await installDefinitions(hexes, prefix, loaded, t, make);
+    }
+    await trackWorkflows(hexes, t, make);
+  }
+
+  /** The repository a project's workflow files are in: its repo_path, or a v1 project's folder. */
+  private workflowDir(file: HexFile | ProjectFile, project: Hex): string | null {
+    return file instanceof ProjectFile ? repoPathOf(project) : file.dir;
   }
 
   /**
@@ -758,7 +800,7 @@ export class HexService {
     if (project.kind !== "core.project") throw new DomainError(`${id} is not a project`, 422);
     const nodes = projectHexes(idx, prefixOf(id) ?? "")
       // Agent sessions come and go; they are listed in the top bar, not mapped.
-      .filter((h) => h.id !== id && !h.kind.startsWith("studio.") && !isAgent(h))
+      .filter((h) => h.id !== id && !h.kind.startsWith("studio.") && !isBookkeeping(h.kind))
       .sort(byCreated);
     nodes.unshift(project);
     const ids = new Set(nodes.map((h) => h.id));
@@ -873,7 +915,7 @@ export class HexService {
         dependents: dependents.length,
         emerged: emergedHere.length,
         projectHexes: hex.kind === "core.project" && prefix
-          ? projectHexes(idx, prefix).length
+          ? projectHexes(idx, prefix).filter((h) => !isWorkflowKind(h.kind)).length
           : null,
         pullRequests: pullRequests.length,
       },
@@ -893,7 +935,8 @@ export class HexService {
     return uniqueById(indexes.flatMap((idx) => idx.hexes))
       .filter((h) => !h.kind.startsWith("studio."))
       .filter((h) => !prefix || prefixOf(h.id) === prefix)
-      .filter((h) => !q.kind || h.kind === q.kind)
+      // Workflow hexes would bury the work they track: found only when asked for by kind.
+      .filter((h) => q.kind ? h.kind === q.kind : !isWorkflowKind(h.kind))
       .filter((h) => !q.status || h.status === q.status)
       .filter((h) => !needle || h.id.includes(needle) || h.title.toLowerCase().includes(needle))
       .sort(byCreated)
@@ -1022,6 +1065,85 @@ export class HexService {
     });
   }
 
+  // ── workflows ────────────────────────────────────────────────────────────
+
+  /** The project a hex id is in, from its data file, or a 404. */
+  private async projectOf(id: string): Promise<{ prefix: string; idx: HexIndex; project: Hex }> {
+    const prefix = prefixOf(id);
+    if (!prefix) throw new DomainError(`${id} is not a valid hex id`, 400);
+    const idx = await this.index(id);
+    const project = findProject(idx, prefix);
+    if (!project) throw new DomainError(`No project with id prefix "${prefix}"`, 404);
+    return { prefix, idx, project };
+  }
+
+  /** A project's workflows, available ones first; retired ones only when asked for. */
+  async workflows(projectId: string, includeRetired = false): Promise<WorkflowView[]> {
+    const { prefix, idx } = await this.projectOf(projectId);
+    const data = new WorkflowData(idx.hexes, prefix, this.now());
+    const rank = (w: Hex) => (w.status === "available" ? 0 : 1);
+    return data.workflows
+      .filter((w) => includeRetired || w.status === "available")
+      .sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title))
+      .map((w) => data.workflowView(w));
+  }
+
+  /**
+   * Reads the project's workflow definitions again (built-ins and `<repo>/.hx/workflows/*.json`)
+   * and brings its workflow hexes in line, then tracks every open hex against them.
+   */
+  async syncWorkflows(projectId: string): Promise<WorkflowSyncResult> {
+    const file = await this.workspace.fileFor(projectId);
+    const { prefix, project } = await this.projectOf(projectId);
+    const loaded = await loadDefinitions(this.workflowDir(file, project));
+    await this.mutate(projectId, async (hexes) => {
+      await installDefinitions(hexes, prefix, loaded, this.now(), (o) => this.newHex(hexes, o));
+    });
+    return { workflows: await this.workflows(projectId, true), warnings: loaded.warnings };
+  }
+
+  /**
+   * Where a hex stands in its workflow: its running instance, else its latest one; or, for a
+   * workflow instance or item instance id, that instance. Null when no workflow tracks it.
+   */
+  async workflowStatus(id: string): Promise<WorkflowInstanceView | null> {
+    const { prefix, idx } = await this.projectOf(id);
+    const hex = this.require(idx, id);
+    const data = new WorkflowData(idx.hexes, prefix, this.now());
+    if (hex.kind === WORKFLOW_INSTANCE_KIND) return data.instanceView(hex);
+    const subject = hex.kind === WORKFLOW_ITEM_INSTANCE_KIND
+      ? hex.meta?.[WF_SUBJECT_ID_KEY]
+      : hex.id;
+    const inst = data.instances
+      .filter((i) => i.meta?.[WF_SUBJECT_ID_KEY] === subject)
+      .sort((a, b) =>
+        (a.status === "running" ? 0 : 1) - (b.status === "running" ? 0 : 1) ||
+        b.lastUpdatedAtTimeInMs - a.lastUpdatedAtTimeInMs
+      )[0];
+    return inst ? data.instanceView(inst) : null;
+  }
+
+  /**
+   * A project's workflow instances: running ones, the furthest over their step's average first
+   * (those with no average yet after them), then ended ones when asked for, latest first.
+   */
+  async workflowInstances(projectId: string, includeEnded = false): Promise<WorkflowInstancesView> {
+    const now = this.now();
+    const { prefix, idx } = await this.projectOf(projectId);
+    const data = new WorkflowData(idx.hexes, prefix, now);
+    const instances = data.instances
+      .filter((i) => includeEnded || i.status === "running")
+      .map((i) => data.instanceView(i));
+    const ratio = (v: WorkflowInstanceView) => v.current?.ratio ?? -1;
+    instances.sort((a, b) =>
+      (a.status === "running" ? 0 : 1) - (b.status === "running" ? 0 : 1) ||
+      ratio(b) - ratio(a) ||
+      (b.endedAt ?? 0) - (a.endedAt ?? 0) ||
+      a.startedAt - b.startedAt
+    );
+    return { instances, now };
+  }
+
   // ── writing hexes ────────────────────────────────────────────────────────
 
   async createHex(req: CreateHexRequest): Promise<Hex> {
@@ -1036,6 +1158,7 @@ export class HexService {
     if (req.kind === AGENT_KIND) {
       throw new DomainError("Agent instances are created with report_agent_status", 422);
     }
+    if (isWorkflowKind(req.kind)) throw workflowsAreTracked();
     return await this.mutate(req.projectId, async (hexes) => {
       const idx = buildIndex(hexes);
       if (!findProject(idx, prefix) && prefix !== STUDIO_PREFIX) {
@@ -1122,6 +1245,7 @@ export class HexService {
         if (hex.kind === PULL_REQUEST_KIND) {
           throw new DomainError("A pull request changes status by being merged or closed", 409);
         }
+        if (isWorkflowKind(hex.kind)) throw workflowsAreTracked();
         assertAllowed(hex.kind, status);
         assertNotDerived(status);
         if (status === "done" && hex.meta?.git_branch) {
@@ -1160,6 +1284,7 @@ export class HexService {
     return this.mutate(id, (hexes) => {
       const idx = buildIndex(hexes);
       const hex = this.require(idx, id);
+      if (isWorkflowKind(hex.kind)) throw workflowsAreTracked();
       const prefix = prefixOf(id);
       const doomed = new Set(
         hex.kind === "core.project" && prefix ? projectHexes(idx, prefix).map((h) => h.id) : [id],
@@ -1925,6 +2050,15 @@ function purgeExpiredAgents(hexes: Hex[], now: number): void {
     if (h.emergedFrom && doomed.has(h.emergedFrom)) delete h.emergedFrom;
   }
   hexes.splice(0, hexes.length, ...survivors);
+}
+
+/** Workflow hexes are kept by Studio: definitions come from files, instances from tracking. */
+function workflowsAreTracked(): DomainError {
+  return new DomainError(
+    "Workflow hexes are kept by Studio: edit the definition in the repository's .hx/workflows " +
+      "and run sync_workflows; instances follow the hexes they track by themselves",
+    422,
+  );
 }
 
 /** Hexes with duplicate ids dropped, keeping the first (a project may sit in two files). */

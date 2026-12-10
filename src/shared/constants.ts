@@ -118,6 +118,12 @@ export const KIND_WORKFLOWS: Readonly<Record<string, KindWorkflow>> = {
   "core.pull_request": { statuses: ["pull_requested", "merged", "closed"], promoteTo: null },
   // A running agent session; created and moved by the session itself, never blocked.
   "core.agent_instance": { statuses: ["running", "ended"], promoteTo: null },
+  // Workflow definitions, loaded from files: offered for use, or retired when their file is gone.
+  "core.workflow": { statuses: ["available", "retired"], promoteTo: null },
+  "core.workflow_item": { statuses: ["available", "retired"], promoteTo: null },
+  // Workflow tracking, kept by Studio as the hexes it follows change status. Never blocked.
+  "core.workflow_instance": { statuses: ["running", "ended"], promoteTo: null },
+  "core.workflow_item_instance": { statuses: ["running", "ended"], promoteTo: null },
 };
 
 export function workflowOf(kind: string): KindWorkflow {
@@ -166,6 +172,10 @@ export const CORE_KINDS = [
   "fact",
   "pull_request",
   "agent_instance",
+  "workflow",
+  "workflow_item",
+  "workflow_instance",
+  "workflow_item_instance",
 ] as const;
 
 /** The data-file schema written by this version: per-project folders under ~/.hx/projects. */
@@ -209,6 +219,43 @@ export const AGENT_QUIET_AFTER_MS = 60_000;
 export const AGENT_GONE_AFTER_MS = 10 * 60_000;
 /** An agent instance is deleted this long after it ended. */
 export const AGENT_KEEP_ENDED_MS = 24 * 60 * 60_000;
+
+/**
+ * Workflows: a `core.workflow` is a definition, made of ordered `core.workflow_item` steps, each
+ * covering some statuses of the hexes it tracks. Every open hex of a kind a workflow lists gets one
+ * `core.workflow_instance`, and each step it passes through a `core.workflow_item_instance` that
+ * times it. Definitions come from built-in workflows and the repository's `.hx/workflows/*.json`.
+ * Links between them are meta keys holding hex ids, never `dependsOn`, so tracking never changes
+ * what is ready.
+ */
+export const WORKFLOW_KIND = "core.workflow";
+export const WORKFLOW_ITEM_KIND = "core.workflow_item";
+export const WORKFLOW_INSTANCE_KIND = "core.workflow_instance";
+export const WORKFLOW_ITEM_INSTANCE_KIND = "core.workflow_item_instance";
+/** Where a repository keeps its workflow files: `<repo>/.hx/workflows/<slug>.json`. */
+export const WORKFLOWS_DIR = ".hx/workflows";
+/** Workflow meta: its slug (the file name), where it came from (`builtin` or the file), its kinds. */
+export const WF_SLUG_KEY = "workflow_slug";
+export const WF_SOURCE_KEY = "source";
+export const WF_KINDS_KEY = "kinds";
+/** Workflow item meta: its key within the workflow, its place, its statuses, whether it waits. */
+export const WF_STEP_KEY = "step_key";
+export const WF_POSITION_KEY = "position";
+export const WF_STATUSES_KEY = "statuses";
+export const WF_WAITING_KEY = "waiting";
+/** Links, by hex id: to the workflow, the item, the instance, and the hex being tracked. */
+export const WF_WORKFLOW_ID_KEY = "workflow_id";
+export const WF_ITEM_ID_KEY = "workflow_item_id";
+export const WF_INSTANCE_ID_KEY = "workflow_instance_id";
+export const WF_SUBJECT_ID_KEY = "subject_id";
+/** Workflow instance meta: the item instance it is in now, absent between steps. */
+export const WF_CURRENT_KEY = "current_item_instance_id";
+/** Instance meta: when it started and ended (ISO times), and how long an item instance took. */
+export const WF_STARTED_AT_KEY = "started_at";
+export const WF_ENDED_AT_KEY = "ended_at";
+export const WF_ELAPSED_KEY = "elapsed_ms";
+/** Meta on a tracked hex: the slug of the workflow to follow instead of the one its kind gets. */
+export const WF_OVERRIDE_KEY = "workflow";
 
 /** Kept off projects: old v1 files may still hold Studio's own `studio.*` hexes. */
 export const STUDIO_PREFIX = "studio";

@@ -2,12 +2,12 @@
   "status": 200,
   "body": {
     "hex": {
-      "id": "hx-contract-122",
+      "id": "hx-contract-ee8",
       "title": "Draw the grid",
       "description": "",
       "kind": "core.story",
-      "createdAtTimeInMs": 1700000004000,
-      "lastUpdatedAtTimeInMs": 1700000007000,
+      "createdAtTimeInMs": 1700000005000,
+      "lastUpdatedAtTimeInMs": 1700000011000,
       "status": "ready",
       "dependsOn": [
         "hx-contract-d35"
@@ -24,13 +24,13 @@
         "status": "done"
       },
       {
-        "id": "hx-contract-c0a",
+        "id": "hx-contract-656",
         "title": "Board",
         "kind": "core.epic",
         "status": "blocked"
       },
       {
-        "id": "hx-contract-122",
+        "id": "hx-contract-ee8",
         "title": "Draw the grid",
         "kind": "core.story",
         "status": "ready"
@@ -47,7 +47,7 @@
     ],
     "dependedOnBy": [
       {
-        "id": "hx-contract-c0a",
+        "id": "hx-contract-656",
         "title": "Board",
         "kind": "core.epic",
         "status": "blocked"

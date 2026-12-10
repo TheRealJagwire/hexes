@@ -82,7 +82,7 @@ Deno.test("ideas are drafted and published by people, and never wait on dependen
     assert(
       waitsOnDependencies(kind === "default" ? "x.task" : kind) ||
         kind === "core.pull_request" || kind === "core.fact" || kind === "core.seed" ||
-        kind === "core.agent_instance",
+        kind === "core.agent_instance" || kind.startsWith("core.workflow"),
     );
   }
 });
@@ -145,8 +145,10 @@ Deno.test("facts are known or retired, by anyone, and never wait on what they ar
   for (const [kind, wf] of workflows()) {
     if (kind === "core.fact") continue;
     assert(!wf.statuses.includes("known"), kind);
-    // Seeds are retired too, when no longer offered.
-    if (kind !== "core.seed") assert(!wf.statuses.includes("retired"), kind);
+    // Seeds are retired too, when no longer offered, and workflow definitions once their file is gone.
+    if (kind !== "core.seed" && kind !== "core.workflow" && kind !== "core.workflow_item") {
+      assert(!wf.statuses.includes("retired"), kind);
+    }
   }
   // A new hex starts blocked, unless its kind has no blocked.
   assertEquals(defaultStatus("core.story"), "blocked");

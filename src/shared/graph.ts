@@ -14,6 +14,7 @@ import {
   workflowOf,
 } from "./constants.ts";
 import type { Hex } from "./schemas.ts";
+import { isWorkflowKind, WORKFLOW_KINDS } from "./workflows.ts";
 import type { HexSummary, Progress } from "./views.ts";
 
 export interface HexIndex {
@@ -101,7 +102,8 @@ export function readyHexes(idx: HexIndex, prefix?: string): Hex[] {
       .map((h) => prefixOf(h.id)),
   );
   return idx.hexes
-    .filter((h) => !h.kind.startsWith("studio.") && (!prefix || prefixOf(h.id) === prefix))
+    .filter((h) => !h.kind.startsWith("studio.") && !isBookkeeping(h.kind))
+    .filter((h) => !prefix || prefixOf(h.id) === prefix)
     .filter((h) => isReady(idx, h))
     .filter((h) => !(isWorkKind(h.kind) && withoutRepo.has(prefixOf(h.id))))
     .sort(byCreated);
@@ -194,7 +196,16 @@ const NOT_WORK = new Set([
   SEED_KIND,
   PULL_REQUEST_KIND,
   AGENT_KIND,
+  ...WORKFLOW_KINDS,
 ]);
+
+/**
+ * Records Studio keeps about the work rather than the work: agent instances and workflows. Never
+ * ready, never on the hex map.
+ */
+export function isBookkeeping(kind: string): boolean {
+  return kind === AGENT_KIND || isWorkflowKind(kind);
+}
 
 /** Kinds whose work is done on a branch and merged through a pull request (story, bug, …). */
 export function isWorkKind(kind: string): boolean {
