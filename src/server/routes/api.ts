@@ -123,6 +123,11 @@ export function apiRoutes(
     if (!project) throw new DomainError("Pass ?project=<project id>", 400);
     return c.json(activity?.forProject(project) ?? { lastCall: null, working: null });
   });
+  /** Agent instances in the project `scope` (any hex id in it) belongs to, or in every project. */
+  api.get(
+    "/agent-instances",
+    async (c) => c.json(await service.agentInstances(c.req.query("scope") || undefined)),
+  );
   api.get("/statuses", (c) =>
     c.json(
       {

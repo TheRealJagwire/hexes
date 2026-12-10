@@ -65,6 +65,14 @@
       "available": {
         "role": "actionable",
         "satisfies": true
+      },
+      "running": {
+        "role": "active",
+        "satisfies": false
+      },
+      "ended": {
+        "role": "terminal",
+        "satisfies": false
       }
     },
     "kinds": {
@@ -162,6 +170,13 @@
           "pull_requested",
           "merged",
           "closed"
+        ],
+        "promoteTo": null
+      },
+      "core.agent_instance": {
+        "statuses": [
+          "running",
+          "ended"
         ],
         "promoteTo": null
       }

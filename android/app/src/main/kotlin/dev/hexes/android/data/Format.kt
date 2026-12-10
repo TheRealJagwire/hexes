@@ -51,10 +51,10 @@ fun plural(n: Int, word: String): String = when {
 /** "2 done · 1 in progress", in status-lifecycle order. */
 fun statusSummary(statuses: List<Status>): String {
     val order = listOf(
-        Status.Done, Status.Answered, Status.Known, Status.Merged, Status.Closed, Status.Retired,
+        Status.Done, Status.Answered, Status.Known, Status.Merged, Status.Closed, Status.Retired, Status.Ended,
         Status.Verified, Status.InReview,
         Status.PullRequested,
-        Status.InProgress, Status.Blessed, Status.Published, Status.Available, Status.Ready, Status.Draft, Status.Blocked,
+        Status.InProgress, Status.Running, Status.Blessed, Status.Published, Status.Available, Status.Ready, Status.Draft, Status.Blocked,
         Status.Unknown,
     )
     return order.mapNotNull { status ->

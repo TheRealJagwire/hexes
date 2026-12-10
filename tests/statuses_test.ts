@@ -81,7 +81,8 @@ Deno.test("ideas are drafted and published by people, and never wait on dependen
     assert(!wf.statuses.includes("draft") && !wf.statuses.includes("published"), kind);
     assert(
       waitsOnDependencies(kind === "default" ? "x.task" : kind) ||
-        kind === "core.pull_request" || kind === "core.fact" || kind === "core.seed",
+        kind === "core.pull_request" || kind === "core.fact" || kind === "core.seed" ||
+        kind === "core.agent_instance",
     );
   }
 });

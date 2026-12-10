@@ -24,6 +24,8 @@ export const PILL: Record<Status, string> = {
   draft: "text-draft bg-draft-bg",
   published: "text-published bg-published-bg",
   available: "text-ready bg-ready-bg",
+  running: "text-accent bg-accent-bg",
+  ended: "text-muted bg-line-soft",
 };
 
 /** What a person can pick for `kind`: pull requests set `in_review` and `merged`, not people. */

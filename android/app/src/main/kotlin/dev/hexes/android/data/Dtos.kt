@@ -33,6 +33,9 @@ enum class Status(val wire: String, val finished: Boolean = false) {
     Retired("retired", finished = true),
     /** A repository seed that is offered to fork from. */
     Available("available"),
+    /** An agent instance: a session reporting what it does, or one that has stopped. */
+    Running("running"),
+    Ended("ended", finished = true),
     Unknown("unknown"),
     ;
 

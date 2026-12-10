@@ -8,6 +8,7 @@ import type {
 } from "../../shared/schemas.ts";
 import type {
   AgentActivity,
+  AgentInstancesView,
   ApiError,
   BaseBranchView,
   ChannelsState,
@@ -61,6 +62,12 @@ export const api = {
   state: () => request<WorkspaceState>("GET", "/state"),
   /** The `hexes-channel` processes listening on the open workspace. */
   channels: () => request<ChannelsState>("GET", "/channels"),
+  /** Agent instances in the project `scope` (any hex id in it) belongs to, or in every project. */
+  agentInstances: (scope?: string) =>
+    request<AgentInstancesView>(
+      "GET",
+      scope ? `/agent-instances?scope=${encodeURIComponent(scope)}` : "/agent-instances",
+    ),
   /** What agents have been doing in a project over MCP. */
   agent: (projectId: string) =>
     request<AgentActivity>("GET", `/agent?project=${encodeURIComponent(projectId)}`),

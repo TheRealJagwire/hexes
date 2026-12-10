@@ -322,3 +322,30 @@ export interface AgentActivity {
   /** The hex an agent changed most recently, in the last ten minutes. */
   working: { hexId: string; tool: string; at: number } | null;
 }
+
+/** One `core.agent_instance` hex, as the top bar's agents panel shows it. */
+export interface AgentInstanceView {
+  id: string;
+  /** The project it works in. */
+  projectId: string;
+  projectTitle: string;
+  title: string;
+  /** The model it runs on (`meta.model`), or "" when it never said. */
+  model: string;
+  /** What it is doing now. */
+  description: string;
+  /** The hexes it is working on; ids that no longer exist are left out. */
+  workingOn: HexSummary[];
+  status: Status;
+  startedAt: number;
+  /** Its latest report. */
+  reportedAt: number;
+  /** When it ended, or null while it still counts as running. */
+  endedAt: number | null;
+}
+
+/** `GET /api/agent-instances`: agent instances newest report first, and the time they were read. */
+export interface AgentInstancesView {
+  agents: AgentInstanceView[];
+  now: number;
+}

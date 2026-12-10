@@ -17,6 +17,8 @@ export const STATUSES = [
   "known",
   "retired",
   "available",
+  "running",
+  "ended",
 ] as const;
 export type Status = (typeof STATUSES)[number];
 
@@ -57,6 +59,9 @@ export const STATUS_INFO: Record<Status, StatusInfo> = {
   retired: { role: "terminal", satisfies: false },
   // Repository seeds: offered to fork from (or `retired`, no longer offered). Not work.
   available: { role: "actionable", satisfies: true },
+  // Agent instances: a session that is reporting what it does, or one that has stopped. Not work.
+  running: { role: "active", satisfies: false },
+  ended: { role: "terminal", satisfies: false },
 };
 
 /** Statuses that are a person's approval or a person's idea, so agents (over MCP) may not set them. */
@@ -111,6 +116,8 @@ export const KIND_WORKFLOWS: Readonly<Record<string, KindWorkflow>> = {
   "core.seed": { statuses: ["available", "retired"], promoteTo: null },
   // Only ever created by opening a PR, so never blocked or promoted.
   "core.pull_request": { statuses: ["pull_requested", "merged", "closed"], promoteTo: null },
+  // A running agent session; created and moved by the session itself, never blocked.
+  "core.agent_instance": { statuses: ["running", "ended"], promoteTo: null },
 };
 
 export function workflowOf(kind: string): KindWorkflow {
@@ -158,6 +165,7 @@ export const CORE_KINDS = [
   "question",
   "fact",
   "pull_request",
+  "agent_instance",
 ] as const;
 
 /** The data-file schema written by this version: per-project folders under ~/.hx/projects. */
@@ -178,6 +186,26 @@ export const SEED_GIT_URL_KEY = "git_url";
 export const SEED_BRANCH_KEY = "branch";
 /** Project meta key: the seed (`hx-seed-…`) its repository was forked from. */
 export const REPO_REF_KEY = "repo_ref_hx";
+
+/**
+ * An agent instance: one running session of an AI agent, created and updated through the
+ * `report_agent_status` MCP tool. Its `description` says what it is doing right now.
+ */
+export const AGENT_KIND = "core.agent_instance";
+/** Agent meta: the model it runs on (`Opus-5-5`, `GPT-6.2-Astra`, …). */
+export const AGENT_MODEL_KEY = "model";
+/** Agent meta: the hexes it is working on, one id per line. */
+export const AGENT_WORKING_ON_KEY = "working_on";
+/** Agent meta: when it ended, as an ISO time. */
+export const AGENT_ENDED_AT_KEY = "ended_at";
+/** How often a running agent reports what it is doing. */
+export const AGENT_REPORT_EVERY_MS = 20_000;
+/** A running agent with no report for this long is shown as quiet: it may be on a long step. */
+export const AGENT_QUIET_AFTER_MS = 60_000;
+/** A running agent with no report for this long is taken to have ended when it last reported. */
+export const AGENT_GONE_AFTER_MS = 10 * 60_000;
+/** An agent instance is deleted this long after it ended. */
+export const AGENT_KEEP_ENDED_MS = 24 * 60 * 60_000;
 
 /** Kept off projects: old v1 files may still hold Studio's own `studio.*` hexes. */
 export const STUDIO_PREFIX = "studio";

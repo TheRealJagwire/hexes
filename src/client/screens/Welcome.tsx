@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { AgentsToggle } from "../components/Agents.tsx";
 import { api } from "../lib/api.ts";
 import { notify, notifyError } from "../lib/toasts.ts";
 import { navigate } from "../lib/router.tsx";
@@ -105,6 +106,7 @@ export function Welcome() {
       <Header>
         <Brand asLink={false} />
         <div class="flex items-center gap-2.5">
+          <AgentsToggle />
           <ThemeToggle />
           <span class="font-mono text-[13px] text-muted">no project open</span>
         </div>

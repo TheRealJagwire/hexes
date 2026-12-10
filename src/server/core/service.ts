@@ -41,7 +41,12 @@ import {
   sortGates,
   summarize,
 } from "../../shared/graph.ts";
+import { agentExpired, endedAt, isAgent, workingOnOf } from "../../shared/agents.ts";
 import {
+  AGENT_ENDED_AT_KEY,
+  AGENT_KIND,
+  AGENT_MODEL_KEY,
+  AGENT_WORKING_ON_KEY,
   allowedStatuses,
   DERIVED,
   REPO_PATH_KEY,
@@ -68,6 +73,8 @@ import {
   type UpdateSeedRequest,
 } from "../../shared/schemas.ts";
 import type {
+  AgentInstancesView,
+  AgentInstanceView,
   BaseBranchView,
   CreateProjectResult,
   EpicView,
@@ -750,7 +757,8 @@ export class HexService {
     if (!project) throw new DomainError(`No project with id ${id}`, 404);
     if (project.kind !== "core.project") throw new DomainError(`${id} is not a project`, 422);
     const nodes = projectHexes(idx, prefixOf(id) ?? "")
-      .filter((h) => h.id !== id && !h.kind.startsWith("studio."))
+      // Agent sessions come and go; they are listed in the top bar, not mapped.
+      .filter((h) => h.id !== id && !h.kind.startsWith("studio.") && !isAgent(h))
       .sort(byCreated);
     nodes.unshift(project);
     const ids = new Set(nodes.map((h) => h.id));
@@ -917,6 +925,103 @@ export class HexService {
     return dependenciesOf(idx, this.require(idx, id));
   }
 
+  // ── agent instances ──────────────────────────────────────────────────────
+
+  /**
+   * Agent instances in the project `scope` (the project or any hex in it) belongs to, or in every
+   * project when no scope is given: running ones first, then each newest report first. Ones that
+   * ended over `AGENT_KEEP_ENDED_MS` ago are deleted here rather than listed.
+   */
+  async agentInstances(scope?: string): Promise<AgentInstancesView> {
+    const prefix = scope ? prefixOf(scope) : null;
+    if (scope && !prefix) throw new DomainError(`${scope} is not a valid hex id`, 400);
+    const now = this.now();
+    const indexes = scope ? [await this.index(scope)] : await this.indexes();
+    const seen = new Set<string>();
+    const agents: AgentInstanceView[] = [];
+    for (const idx of indexes) {
+      const own = idx.hexes.filter((h) => isAgent(h) && (!prefix || prefixOf(h.id) === prefix));
+      if (own.some((h) => agentExpired(h, now))) {
+        await this.mutate(own[0]!.id, (hexes) => purgeExpiredAgents(hexes, now));
+      }
+      for (const h of own) {
+        if (seen.has(h.id) || agentExpired(h, now)) continue;
+        seen.add(h.id);
+        agents.push(agentView(idx, h, now));
+      }
+    }
+    const rank = (a: AgentInstanceView) => (a.endedAt === null ? 0 : 1);
+    agents.sort((a, b) => rank(a) - rank(b) || b.reportedAt - a.reportedAt);
+    return { agents, now };
+  }
+
+  /**
+   * What a running agent says it is doing. With no `agentId` it starts a new agent instance in the
+   * project; with one it updates that instance. `ended` marks it ended, and it is deleted
+   * `AGENT_KEEP_ENDED_MS` later. Any report also deletes the project's expired instances.
+   */
+  reportAgent(req: AgentReport): Promise<Hex> {
+    const prefix = prefixOf(req.projectId);
+    if (!prefix) throw new DomainError(`${req.projectId} is not a valid hex id`, 400);
+    if (req.agentId && prefixOf(req.agentId) !== prefix) {
+      throw new DomainError(`${req.agentId} is not in project ${req.projectId}`, 422);
+    }
+    return this.mutate(req.projectId, async (hexes) => {
+      const t = this.now();
+      purgeExpiredAgents(hexes, t);
+      const idx = buildIndex(hexes);
+      if (!findProject(idx, prefix)) {
+        throw new DomainError(`No project with id prefix "${prefix}"`, 404);
+      }
+      const workingOn = unique((req.workingOn ?? []).map((id) => id.trim()).filter(Boolean));
+      for (const id of workingOn) {
+        const hex = this.require(idx, id);
+        if (prefixOf(id) !== prefix) throw new DomainError(`${id} is not in this project`, 422);
+        if (isAgent(hex)) throw new DomainError(`${id} is an agent instance, not work`, 422);
+      }
+      const meta: Record<string, string> = {};
+      if (req.model !== undefined) meta[AGENT_MODEL_KEY] = req.model.trim();
+      if (req.workingOn !== undefined) meta[AGENT_WORKING_ON_KEY] = workingOn.join("\n");
+      if (req.ended) meta[AGENT_ENDED_AT_KEY] = new Date(t).toISOString();
+
+      if (!req.agentId) {
+        if (!req.model?.trim()) {
+          throw new DomainError("Say which model you are (model) when you start reporting", 400);
+        }
+        return await this.newHex(hexes, {
+          prefix,
+          kind: AGENT_KIND,
+          title: req.title?.trim() || `${req.model.trim()} session`,
+          description: req.description,
+          status: req.ended ? "ended" : "running",
+          createdAt: t,
+          meta,
+        });
+      }
+      const agent = idx.byId.get(req.agentId);
+      if (!agent || !isAgent(agent)) {
+        throw new DomainError(
+          `No agent instance ${req.agentId}: it may have been deleted. ` +
+            "Report without agent_id to start a new one.",
+          404,
+        );
+      }
+      if (req.title?.trim()) agent.title = req.title.trim();
+      agent.description = req.description;
+      if (req.ended) agent.status = "ended";
+      else if (agent.status === "ended") {
+        // Reporting again after ending picks the session back up.
+        agent.status = "running";
+        const { [AGENT_ENDED_AT_KEY]: _ended, ...rest } = agent.meta ?? {};
+        agent.meta = rest;
+      }
+      agent.meta = { ...agent.meta, ...meta };
+      if (!Object.keys(agent.meta).length) delete agent.meta;
+      agent.lastUpdatedAtTimeInMs = t;
+      return agent;
+    });
+  }
+
   // ── writing hexes ────────────────────────────────────────────────────────
 
   async createHex(req: CreateHexRequest): Promise<Hex> {
@@ -927,6 +1032,9 @@ export class HexService {
     }
     if (req.kind === "core.pull_request") {
       throw new DomainError("Pull requests are created by opening one on a work hex", 422);
+    }
+    if (req.kind === AGENT_KIND) {
+      throw new DomainError("Agent instances are created with report_agent_status", 422);
     }
     return await this.mutate(req.projectId, async (hexes) => {
       const idx = buildIndex(hexes);
@@ -1769,6 +1877,54 @@ function markConflicts(pr: Hex, files: readonly string[], t: number): void {
 /** The files a pull request's branch was last found to conflict in with its target. */
 export function conflictsOf(pr: Hex): string[] {
   return pr.meta?.merge_conflicts?.split("\n").filter(Boolean) ?? [];
+}
+
+/** What `report_agent_status` sends: see `HexService.reportAgent`. */
+export interface AgentReport {
+  projectId: string;
+  agentId?: string | undefined;
+  model?: string | undefined;
+  title?: string | undefined;
+  description: string;
+  workingOn?: string[] | undefined;
+  ended?: boolean | undefined;
+}
+
+function agentView(idx: HexIndex, hex: Hex, now: number): AgentInstanceView {
+  const prefix = prefixOf(hex.id) ?? "";
+  const project = findProject(idx, prefix);
+  return {
+    id: hex.id,
+    projectId: project?.id ?? "",
+    projectTitle: project?.title ?? prefix,
+    title: hex.title,
+    model: hex.meta?.[AGENT_MODEL_KEY] ?? "",
+    description: hex.description,
+    workingOn: workingOnOf(hex).flatMap((id) => {
+      const h = idx.byId.get(id);
+      return h ? [summarize(h)] : [];
+    }),
+    status: hex.status,
+    startedAt: hex.createdAtTimeInMs,
+    reportedAt: hex.lastUpdatedAtTimeInMs,
+    endedAt: endedAt(hex, now),
+  };
+}
+
+/** Deletes the agent instances that ended over a day ago, and any links to them. */
+function purgeExpiredAgents(hexes: Hex[], now: number): void {
+  const doomed = new Set(hexes.filter((h) => agentExpired(h, now)).map((h) => h.id));
+  if (!doomed.size) return;
+  const survivors = hexes.filter((h) => !doomed.has(h.id));
+  for (const h of survivors) {
+    if (h.dependsOn?.some((d) => doomed.has(d))) {
+      const deps = h.dependsOn.filter((d) => !doomed.has(d));
+      if (deps.length) h.dependsOn = deps;
+      else delete h.dependsOn;
+    }
+    if (h.emergedFrom && doomed.has(h.emergedFrom)) delete h.emergedFrom;
+  }
+  hexes.splice(0, hexes.length, ...survivors);
 }
 
 /** Hexes with duplicate ids dropped, keeping the first (a project may sit in two files). */
