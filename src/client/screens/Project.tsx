@@ -37,6 +37,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
+  Flow,
   GitBranch,
   HexGrid,
   Plus,
@@ -1083,6 +1084,9 @@ export function ProjectScreen({ id }: { id: string }) {
             <ProjectHeader projectId={id} title={project.title}>
               <Link href={`/p/${id}/map`} class="btn">
                 <HexGrid size={16} /> Hex map
+              </Link>
+              <Link href={`/p/${id}/workflows`} class="btn">
+                <Flow size={16} /> Workflows
               </Link>
               {!needsRepository && (
                 <Link href={`/p/${id}/versions`} class="btn">

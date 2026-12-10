@@ -24,6 +24,10 @@ import type {
   RecentProject,
   SeedView,
   VersionHistory,
+  WorkflowInstancesView,
+  WorkflowInstanceView,
+  WorkflowSyncResult,
+  WorkflowView,
   WorkspaceState,
 } from "../../shared/views.ts";
 
@@ -94,6 +98,21 @@ export const api = {
   setAutoMerge: (id: string, enabled: boolean) =>
     request<Hex>("PUT", `/projects/${id}/auto-merge`, { enabled }),
   /** The project repository's recent commits, laid out for the version graph. */
+  /** The project's workflows, each step with its average time; `retired` adds retired ones. */
+  workflows: (id: string, retired = false) =>
+    request<WorkflowView[]>("GET", `/projects/${id}/workflows${retired ? "?retired=1" : ""}`),
+  /** Reads the project's workflow files again. */
+  syncWorkflows: (id: string) =>
+    request<WorkflowSyncResult>("POST", `/projects/${id}/workflows/sync`),
+  /** Every open hex's place in its workflow, furthest over its step's average first. */
+  workflowInstances: (id: string, ended = false) =>
+    request<WorkflowInstancesView>(
+      "GET",
+      `/projects/${id}/workflow-instances${ended ? "?ended=1" : ""}`,
+    ),
+  /** Where one hex stands in its workflow. */
+  hexWorkflow: (id: string) =>
+    request<{ instance: WorkflowInstanceView | null }>("GET", `/hexes/${id}/workflow`),
   versionHistory: (id: string) => request<VersionHistory>("GET", `/projects/${id}/history`),
   /** The branch the project treats as main, and the local branches it could be. */
   baseBranch: (id: string) => request<BaseBranchView>("GET", `/projects/${id}/base-branch`),

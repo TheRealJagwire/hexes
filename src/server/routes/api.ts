@@ -207,6 +207,23 @@ export function apiRoutes(
     );
   });
   // Repository seeds: shared by every project.
+  /** A project's workflows with their steps' averages; `retired=1` adds retired ones. */
+  api.get("/projects/:id/workflows", async (c) => {
+    const r = c.req.query("retired");
+    return c.json(await service.workflows(c.req.param("id"), r === "1" || r === "true"));
+  });
+  api.post(
+    "/projects/:id/workflows/sync",
+    async (c) => c.json(await service.syncWorkflows(c.req.param("id"))),
+  );
+  /** Every open hex's place in its workflow; `ended=1` adds finished ones. */
+  api.get("/projects/:id/workflow-instances", async (c) => {
+    const e = c.req.query("ended");
+    return c.json(
+      await service.workflowInstances(c.req.param("id"), e === "1" || e === "true"),
+    );
+  });
+
   api.get("/seeds", async (c) => {
     const r = c.req.query("retired");
     return c.json(await service.listSeeds({ includeRetired: r === "1" || r === "true" }));
@@ -278,6 +295,11 @@ export function apiRoutes(
   api.post(
     "/hexes/:id/close",
     async (c) => c.json(await service.closePullRequest(c.req.param("id"))),
+  );
+  /** Where a hex stands in its workflow, or `{ instance: null }` when none tracks it. */
+  api.get(
+    "/hexes/:id/workflow",
+    async (c) => c.json({ instance: await service.workflowStatus(c.req.param("id")) }),
   );
   api.get("/hexes/:id/diff", async (c) => c.json(await service.pullRequestDiff(c.req.param("id"))));
 

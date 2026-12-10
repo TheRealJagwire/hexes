@@ -137,6 +137,12 @@ retrying blindly.
     agent: `meta.model` is the model it runs on, `meta.working_on` the hexes it is on (one id per
     line), and its description what it is doing now. Only `report_agent_status` creates and moves
     them. Studio lists them under its top bar, and leaves them off the hex map.
+  - **Workflows** (`core.workflow`, `core.workflow_item`): `available` → `retired`. A workflow is a
+    definition of ordered steps (its items), each covering some statuses of the kinds it tracks.
+    **Workflow instances** (`core.workflow_instance`, `core.workflow_item_instance`): `running` →
+    `ended`. Each open hex of a tracked kind has one workflow instance, and each step it passes
+    through one item instance that times it. Studio keeps all four by itself; see
+    [Workflows](#workflows).
   - `GET /api/statuses` returns the full table: each status's role and each kind's statuses.
 - **Work goes through pull requests.** Work hexes (story, substory, bug, custom kinds) are built on
   their own branch and reach main only by merging a pull request:
@@ -280,6 +286,56 @@ report. An instance is deleted 24 hours after it ends, so a report with an old `
 report again without `agent_id` to start a new instance. The same list is at
 `GET /api/agent-instances?scope=<project or hex id>`; leave out `scope` for every project.
 
+### Workflows
+
+| Tool                     | Kind | Input                            | Purpose                                                                 |
+| ------------------------ | ---- | -------------------------------- | ----------------------------------------------------------------------- |
+| `list_workflows`         | R    | `project_id`, `include_retired?` | Workflows, their steps in order and each step's average time.           |
+| `get_workflow_status`    | R    | `id`                             | Where a hex stands: its current step, elapsed time against the average. |
+| `get_workflow_instances` | R    | `project_id`, `include_ended?`   | Every open hex's current step, the furthest over its average first.     |
+| `sync_workflows`         | W    | `project_id`                     | Read the definitions again after editing a file in `.hx/workflows`.     |
+
+Tracking is automatic. After every change to a project, each open hex (not finished, not archived)
+whose kind a workflow lists has a running `core.workflow_instance`, and its status puts it in a
+step. Entering a step starts a `core.workflow_item_instance`; leaving it ends that one and records
+how long it took (`meta.elapsed_ms`). A finished hex ends its instance; reopening it picks the same
+instance up again with a new pass through the step. Deleting the hex deletes its instances. Never
+create, move or delete workflow hexes yourself: those calls are refused.
+
+The current step's `elapsedMs` is measured against `averageMs`, the mean of that step's finished
+item instances in the same project, and `ratio` is elapsed ÷ average (1.5 means half again as long
+as usual; null until the step has finished at least once). Steps marked `waiting` are time spent
+waiting (on dependencies, a review, a person) rather than worked.
+
+**Definitions.** Every project has the built-in workflows `work` (story, substory, bug), `design`
+(design, spec) and `question`. A repository adds its own, or overrides a built-in by slug, with
+`.hx/workflows/<slug>.json`:
+
+```json
+{
+  "title": "Our work",
+  "description": "Stories and bugs, from queued to reviewed.",
+  "kinds": ["core.story", "core.bug"],
+  "steps": [
+    { "key": "queued", "title": "Up next", "statuses": ["blocked", "ready"], "waiting": true },
+    { "key": "building", "title": "Building", "statuses": ["in_progress"] },
+    { "key": "review", "title": "In review", "statuses": ["in_review"], "waiting": true }
+  ]
+}
+```
+
+- The slug (the file name) and step keys are lowercase letters, digits, `-` and `_`. A step keeps
+  its timing history while its key stays the same, so rename titles freely, but not keys.
+- Each status belongs to at most one step. A status in no step leaves the hex between steps.
+  Finished statuses (`done`, `merged`, …) are refused: reaching one ends the workflow.
+- `"kinds": []` switches a workflow off; a file named `work.json` with no kinds turns off the
+  built-in `work`.
+- A hex follows the first workflow listing its kind, a repository's own before a built-in. Set
+  `meta.workflow` on a hex to a slug to have it follow that workflow instead.
+- Projects load their workflows on their first change. After editing a file, run `sync_workflows`:
+  it reports files it could not use, and keeps what was loaded from them. A workflow or step whose
+  definition is gone is retired, with its history.
+
 ### Suggested permissions (`.claude/settings.json`)
 
 Auto-allow the read tools; leave writes prompting, and `delete_hex` always prompting.
@@ -300,7 +356,10 @@ Auto-allow the read tools; leave writes prompting, and `delete_hex` always promp
       "mcp__hexes__get_ready_hexes_for_project",
       "mcp__hexes__get_hexes_that_depend_on_hex_with_id",
       "mcp__hexes__get_hexes_that_this_hex_depends_on",
-      "mcp__hexes__get_facts"
+      "mcp__hexes__get_facts",
+      "mcp__hexes__list_workflows",
+      "mcp__hexes__get_workflow_status",
+      "mcp__hexes__get_workflow_instances"
     ],
     "ask": ["mcp__hexes__delete_hex"]
   }

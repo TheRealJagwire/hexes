@@ -6,6 +6,7 @@ import {
   defaultStatus,
   PEOPLE_ONLY,
   type Status,
+  WORKFLOWS_DIR,
 } from "../../shared/constants.ts";
 import { DomainError } from "../../server/core/errors.ts";
 import { AUTO_MERGE_KEY, IDEA_KIND, MAIN_BRANCH_KEY } from "../../shared/graph.ts";
@@ -62,7 +63,15 @@ async function refuseAutoMergeSetting(s: HexService, id: string, key: string): P
 }
 
 /** Core kinds made some other way: by people, by opening a pull request, by reporting. */
-const NOT_CREATED_HERE = new Set<string>(["pull_request", "idea", "agent_instance"]);
+const NOT_CREATED_HERE = new Set<string>([
+  "pull_request",
+  "idea",
+  "agent_instance",
+  "workflow",
+  "workflow_item",
+  "workflow_instance",
+  "workflow_item_instance",
+]);
 
 const STATUS_RULES = "Statuses depend on the kind: designs and specs use blessed (set only by a " +
   "person in Studio) instead of ready; questions use answered instead of done, which needs a response; " +
@@ -279,7 +288,7 @@ export function buildTools(s: HexService) {
         `Create a hex in a project. Kinds are <category>.<qualifier>; core kinds: ${
           CORE_KINDS.filter((k) => !NOT_CREATED_HERE.has(k)).map((k) => `core.${k}`)
             .join(", ")
-        } (pull requests come from open_pull_request; ideas, core.idea, only from people). Conventions: designs depend on the project, and on the idea they design when there is one; specs and decisions depend on a design; ` +
+        } (pull requests come from open_pull_request; ideas, core.idea, only from people; workflow hexes are kept by Studio). Conventions: designs depend on the project, and on the idea they design when there is one; specs and decisions depend on a design; ` +
         "epics depend on designs, specs and stories; gates depend on epics. A fact (core.fact) is one " +
         "durable sentence about the project as its title, depending on the project and the hexes it " +
         "is about; it starts known, and to replace one, set the old one retired with " +
@@ -515,6 +524,71 @@ export function buildTools(s: HexService) {
         });
         return { agent_id: agent.id, status: agent.status };
       },
+    }),
+
+    // ── workflows ─────────────────────────────────────────────────────────
+    defineTool({
+      name: "list_workflows",
+      description: "A project's workflows (core.workflow): the kinds each tracks and its steps " +
+        "(core.workflow_item) in order, with the statuses that put a hex in each step, whether " +
+        "time there is spent waiting, and the step's average time in this project (averageMs " +
+        "over samples finished passes). Retired workflows (definition gone) only with " +
+        "include_retired.",
+      kind: "read",
+      input: z.object({
+        project_id: id,
+        include_retired: z.boolean().optional().describe("Also list retired workflows"),
+      }),
+      run: ({ project_id, include_retired }) => s.workflows(project_id, include_retired ?? false),
+    }),
+    defineTool({
+      name: "sync_workflows",
+      description:
+        "Read the project's workflow definitions again and load them into it. Run it after " +
+        `adding or editing a file in the repository's ${WORKFLOWS_DIR}. Each file is ` +
+        '<slug>.json: {"title", "description", "kinds": ["core.story", …], ' +
+        '"steps": [{"key", "title", "description", "statuses": ["in_progress"], ' +
+        '"waiting": false}, …]}. Steps are in order; each status belongs to at most one step, ' +
+        "and finished statuses (done, merged, …) are left out: reaching one ends the workflow. " +
+        "A file overrides the built-in workflow with the same slug (work, design, question); " +
+        '"kinds": [] switches one off. A step keeps its timing history while its key stays ' +
+        "the same. Returns the workflows and warnings about files that could not be used. " +
+        "Tracking is automatic: never create, move or delete workflow hexes yourself.",
+      kind: "write",
+      input: z.object({ project_id: id }),
+      run: ({ project_id }) => s.syncWorkflows(project_id),
+    }),
+    defineTool({
+      name: "get_workflow_status",
+      description:
+        "Where a hex stands in its workflow (core.workflow_instance): the step it is in now " +
+        "(current), how long it has been there (elapsedMs) against that step's average in this " +
+        "project (averageMs, ratio = elapsed ÷ average: above 1 is slower than usual), and every " +
+        "step it went through. Give the hex's id, or a workflow instance or item instance id. A " +
+        "hex follows the workflow for its kind, or the one whose slug its meta.workflow names.",
+      kind: "read",
+      input: z.object({ id }),
+      run: async ({ id }) =>
+        (await s.workflowStatus(id)) ??
+          {
+            instance: null,
+            reason: "No workflow tracks this hex: none lists its kind, or it has not changed " +
+              "since workflows were loaded.",
+          },
+    }),
+    defineTool({
+      name: "get_workflow_instances",
+      description:
+        "Where work is being done or waiting across a project: each open hex's workflow " +
+        "instance with its current step, elapsed time and ratio to the step's average, the " +
+        "furthest over its average first. include_ended adds finished ones.",
+      kind: "read",
+      input: z.object({
+        project_id: id,
+        include_ended: z.boolean().optional().describe("Also list ended instances"),
+      }),
+      run: ({ project_id, include_ended }) =>
+        s.workflowInstances(project_id, include_ended ?? false),
     }),
 
     // ── readiness & the dependency graph ──────────────────────────────────

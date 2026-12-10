@@ -338,3 +338,25 @@
     box-shadow: 0 0 0 3px var(--accent);
   }
 }
+
+/* The workflows canvas: dotted paper behind the step cards. */
+.wf-canvas {
+  background-color: var(--panel2);
+  background-image: radial-gradient(var(--line-strong) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+/* Dots moving along a wire into a step that has hexes in it. */
+.wf-flow {
+  animation: wf-flow 0.6s linear infinite;
+  stroke-linecap: round;
+}
+@keyframes wf-flow {
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-flow {
+    animation: none;
+  }
+}

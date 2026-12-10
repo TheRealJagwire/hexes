@@ -204,7 +204,12 @@ Deno.test("deleting a hex scrubs references; deleting a project cascades", async
     assertEquals((await s.getHex(epic.id)).dependsOn, undefined);
     assertEquals((await s.getHex(bug.id)).emergedFrom, undefined);
     const deleted = await s.deleteHex(f.projectId);
-    assertEquals(deleted.length, 3);
+    // The project, the epic and the bug, and the workflow hexes kept about the project.
+    assertEquals(
+      new Set(deleted.filter((id) => [f.projectId, epic.id, bug.id].includes(id))).size,
+      3,
+    );
+    assertEquals(await s.search({}), []);
     assertEquals(await s.listProjects(), []);
   } finally {
     await f.cleanup();
