@@ -269,9 +269,12 @@ creates a `core.agent_instance` and returns its id as `agent_id`: keep it for th
 it on every later report. `description` replaces the last one. `working_on` replaces the list of
 hexes; leave it out to keep the list.
 
-Report at least every 20 seconds while working, and whenever you start a new step or move to another
-hex. An agent can't keep time, so report between steps: before and after anything slow, such as a
-test run or a build. Studio shows a session as quiet after 60 seconds without a report. After 10
+Never report on its own. Send each report in the same response as your next work tool call, as a
+parallel call. A report made on its own is an extra step, and every step re-reads the agent's whole
+context: at a report every 20 seconds, that can add up to millions of tokens an hour. A report that
+rides along costs about 100 tokens. Report at most once every 20 seconds, and also when you move to
+another hex. The first report (to get your `agent_id`) and the last may go alone. Studio shows a
+session as quiet after 60 seconds without a report, which is expected during a long step. After 10
 minutes it takes the session to have ended at its last report. Send `ended: true` with the last
 report. An instance is deleted 24 hours after it ends, so a report with an old `agent_id` can fail:
 report again without `agent_id` to start a new instance. The same list is at
@@ -369,8 +372,8 @@ description: Pick up and execute the next ready hex, then close it out and repor
    hex, name the subagent after it, as its name or description (whichever the tool takes): the hex's
    id, then its title, e.g. `hx-hexes-a6f Open the folder picker from WSL`. The id comes first, so a
    name the tool shortens still says which hex the agent is on. Report it: `report_agent_status`
-   with `working_on` set to the hex. Your first report in the session leaves out `agent_id` and
-   gives your `model`. Keep the `agent_id` it returns.
+   with `working_on` set to the hex, in the same response as your next work call. Your first report
+   in the session leaves out `agent_id` and gives your `model`. Keep the `agent_id` it returns.
 4. Do the work in the codebase and commit it on that branch.
 5. Verify (tests, build, manual check). Then `open_pull_request`; the hex moves to `in_review` by
    itself.
@@ -398,9 +401,10 @@ Rules:
   otherwise have to rediscover.
 - A `<channel source="hexes-channel">` event means a person just unblocked work: finish the current
   step, then start here (or `hexes-plan-work` for a blessed design).
-- Keep reporting with `report_agent_status` while you work: at least every 20 seconds, and at each
-  new step. Report before and after anything slow, such as a test run or a build. Send `ended: true`
-  when you finish. A subagent working on a hex reports as its own instance.
+- Keep reporting with `report_agent_status` while you work, but never on its own: send each report
+  in the same response as your next work tool call, at most once every 20 seconds and when you move
+  to another hex. Send `ended: true` when you finish. A subagent working on a hex reports as its own
+  instance.
 ```
 
 ---
@@ -582,6 +586,8 @@ description: Delete hexes safely, with explicit user confirmation.
 - **Fetch facts before you work, record them as you learn.** `get_facts` near the hex first. When
   you learn something durable and non-obvious, record one `core.fact` about the hexes it concerns;
   retire facts that stop holding rather than deleting them.
-- **Report while you work.** `report_agent_status` at least every 20 seconds and at each new step,
-  so people can see in Studio what every running agent is doing; `ended: true` when you finish.
+- **Report while you work, alongside your work.** Send `report_agent_status` in the same response as
+  your next work tool call, never on its own, at most once every 20 seconds and when you move to
+  another hex, so people can see in Studio what every running agent is doing; `ended: true` when you
+  finish.
 - **Tell the user** the ids you touched and what changed when you finish.

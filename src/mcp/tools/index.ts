@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   AGENT_GONE_AFTER_MS,
   AGENT_QUIET_AFTER_MS,
-  AGENT_REPORT_EVERY_MS,
+  AGENT_REPORT_GAP_MS,
   defaultStatus,
   PEOPLE_ONLY,
   type Status,
@@ -471,8 +471,10 @@ export function buildTools(s: HexService) {
         "doing. Studio lists every session in its top bar. Call it with no agent_id when you " +
         "start work in a project: that creates your core.agent_instance hex, and its id comes " +
         "back as agent_id. Keep that id for the whole session and pass it on every later report. " +
-        `Report at least every ${AGENT_REPORT_EVERY_MS / 1000} seconds while you work, and ` +
-        "whenever you start a new step or move to another hex. Studio marks you quiet after " +
+        "Never report on its own: send each report in the same response as your next work " +
+        "tool call, as a parallel call, so it adds no extra step. Report at most once every " +
+        `${AGENT_REPORT_GAP_MS / 1000} seconds, and also when you move to another hex. Your ` +
+        "first and last reports may go alone. Studio marks you quiet after " +
         `${AGENT_QUIET_AFTER_MS / 1000} seconds without a report. After ` +
         `${AGENT_GONE_AFTER_MS / 60_000} minutes it takes you to have ended. Report with ` +
         "ended: true when you finish. Each instance is deleted a day after it ends.",
@@ -511,13 +513,7 @@ export function buildTools(s: HexService) {
           workingOn: a.working_on,
           ended: a.ended,
         });
-        return {
-          agent_id: agent.id,
-          status: agent.status,
-          ...(agent.status === "running"
-            ? { next_report_within_seconds: AGENT_REPORT_EVERY_MS / 1000 }
-            : {}),
-        };
+        return { agent_id: agent.id, status: agent.status };
       },
     }),
 

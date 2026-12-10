@@ -1,4 +1,4 @@
-import { AGENT_REPORT_EVERY_MS } from "../shared/constants.ts";
+import { AGENT_REPORT_GAP_MS } from "../shared/constants.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ActivityLog } from "../server/core/activity.ts";
 import type { HexService } from "../server/core/service.ts";
@@ -19,9 +19,10 @@ export function buildServer(service: HexService, activity?: ActivityLog): McpSer
         "them, never change them. A published idea is ready to be designed. " +
         "Record a fact (core.fact, status known) when you learn something durable and " +
         "non-obvious; get_facts near a hex before working on it. " +
-        "While you work in a project, report what you are doing with report_agent_status: " +
-        `once when you start, then at least every ${AGENT_REPORT_EVERY_MS / 1000} seconds and ` +
-        "whenever you move to a new step or hex, and with ended: true when you finish.",
+        "While you work in a project, report what you are doing with report_agent_status: once " +
+        "when you start, then in the same response as your next work tool call (never on its " +
+        `own), at most once every ${AGENT_REPORT_GAP_MS / 1000} seconds and when you move to ` +
+        "another hex, and with ended: true when you finish.",
     },
   );
   for (const tool of buildTools(service)) registerTool(server, tool, activity);
