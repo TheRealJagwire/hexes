@@ -12,7 +12,12 @@ import {
   AGENT_KIND,
   AGENT_QUIET_AFTER_MS,
 } from "../src/shared/constants.ts";
-import { agentScope, clip, DESCRIPTION_MAX } from "../src/client/components/Agents.tsx";
+import {
+  agentScope,
+  clip,
+  DESCRIPTION_MAX,
+  runningAgents,
+} from "../src/client/components/Agents.tsx";
 import { fixture } from "./helpers.ts";
 
 const T0 = 1_800_000_000_000;
@@ -232,4 +237,28 @@ Deno.test("a long agent description is cut at a word to fit one line", () => {
   assert(cut.length <= 40 && cut.endsWith("…"), cut);
   assertEquals(cut, "Reading src/shared/search.ts to see how…");
   assertEquals(clip("x".repeat(50), 10), "xxxxxxxxx…", "no space to cut at: cut mid-word");
+});
+
+Deno.test("the panel lists running and quiet agents, never ended or long-silent ones", () => {
+  const view = (id: string, status: "running" | "ended", reportedAt: number) => ({
+    id,
+    projectId: "hx-a-111",
+    projectTitle: "A",
+    title: id,
+    model: "m",
+    description: "",
+    workingOn: [],
+    status,
+    startedAt: T0,
+    reportedAt,
+    endedAt: status === "ended" ? reportedAt : null,
+  });
+  const now = T0 + AGENT_GONE_AFTER_MS;
+  const agents = [
+    view("reporting", "running", now - 5_000),
+    view("quiet", "running", now - AGENT_QUIET_AFTER_MS),
+    view("said-ended", "ended", now - 5_000),
+    view("silent", "running", T0),
+  ];
+  assertEquals(runningAgents(agents, now).map((a) => a.id), ["reporting", "quiet"]);
 });
