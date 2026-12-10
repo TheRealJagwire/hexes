@@ -106,6 +106,13 @@ export const HexGrid = (p: IconProps) => (
   </Svg>
 );
 
+export const Bot = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="8" width="16" height="12" rx="3" />
+    <path d="M12 8V4M9 13h.01M15 13h.01M9.5 17h5" />
+  </Svg>
+);
+
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">

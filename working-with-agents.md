@@ -133,6 +133,10 @@ retrying blindly.
     person).
   - **Pull requests** (`core.pull_request`): `pull_requested` → `merged` or `closed`. They are only
     created by `open_pull_request` and only move by `merge_pull_request` / `close_pull_request`.
+  - **Agent instances** (`core.agent_instance`): `running` → `ended`. One running session of an
+    agent: `meta.model` is the model it runs on, `meta.working_on` the hexes it is on (one id per
+    line), and its description what it is doing now. Only `report_agent_status` creates and moves
+    them. Studio lists them under its top bar, and leaves them off the hex map.
   - `GET /api/statuses` returns the full table: each status's role and each kind's statuses.
 - **Work goes through pull requests.** Work hexes (story, substory, bug, custom kinds) are built on
   their own branch and reach main only by merging a pull request:
@@ -254,6 +258,25 @@ Meta holds work-tracking values such as `git_branch`, `pr_url`, `desired_languag
 
 Add vs. update are strict, so check `meta` on the hex first (or handle the error by switching call).
 
+### Agent instances
+
+| Tool                  | Kind | Input                                                                                 | Purpose                                                         |
+| --------------------- | ---- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `report_agent_status` | W    | `project_id`, `agent_id?`, `model?`, `title?`, `description`, `working_on?`, `ended?` | Say what this session is doing; Studio shows it in its top bar. |
+
+The first report leaves out `agent_id` and gives `model` (e.g. `Opus-5-5`, `GPT-6.2-Astra`). It
+creates a `core.agent_instance` and returns its id as `agent_id`: keep it for the session and pass
+it on every later report. `description` replaces the last one. `working_on` replaces the list of
+hexes; leave it out to keep the list.
+
+Report at least every 20 seconds while working, and whenever you start a new step or move to another
+hex. An agent can't keep time, so report between steps: before and after anything slow, such as a
+test run or a build. Studio shows a session as quiet after 60 seconds without a report. After 10
+minutes it takes the session to have ended at its last report. Send `ended: true` with the last
+report. An instance is deleted 24 hours after it ends, so a report with an old `agent_id` can fail:
+report again without `agent_id` to start a new instance. The same list is at
+`GET /api/agent-instances?scope=<project or hex id>`; leave out `scope` for every project.
+
 ### Suggested permissions (`.claude/settings.json`)
 
 Auto-allow the read tools; leave writes prompting, and `delete_hex` always prompting.
@@ -345,7 +368,9 @@ description: Pick up and execute the next ready hex, then close it out and repor
    `in_progress`). Other kinds: `update_hex_status` → `in_progress`. When a subagent picks up the
    hex, name the subagent after it, as its name or description (whichever the tool takes): the hex's
    id, then its title, e.g. `hx-hexes-a6f Open the folder picker from WSL`. The id comes first, so a
-   name the tool shortens still says which hex the agent is on.
+   name the tool shortens still says which hex the agent is on. Report it: `report_agent_status`
+   with `working_on` set to the hex. Your first report in the session leaves out `agent_id` and
+   gives your `model`. Keep the `agent_id` it returns.
 4. Do the work in the codebase and commit it on that branch.
 5. Verify (tests, build, manual check). Then `open_pull_request`; the hex moves to `in_review` by
    itself.
@@ -373,6 +398,9 @@ Rules:
   otherwise have to rediscover.
 - A `<channel source="hexes-channel">` event means a person just unblocked work: finish the current
   step, then start here (or `hexes-plan-work` for a blessed design).
+- Keep reporting with `report_agent_status` while you work: at least every 20 seconds, and at each
+  new step. Report before and after anything slow, such as a test run or a build. Send `ended: true`
+  when you finish. A subagent working on a hex reports as its own instance.
 ```
 
 ---
@@ -554,4 +582,6 @@ description: Delete hexes safely, with explicit user confirmation.
 - **Fetch facts before you work, record them as you learn.** `get_facts` near the hex first. When
   you learn something durable and non-obvious, record one `core.fact` about the hexes it concerns;
   retire facts that stop holding rather than deleting them.
+- **Report while you work.** `report_agent_status` at least every 20 seconds and at each new step,
+  so people can see in Studio what every running agent is doing; `ended: true` when you finish.
 - **Tell the user** the ids you touched and what changed when you finish.

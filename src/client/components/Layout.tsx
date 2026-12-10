@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { theme, toggleTheme } from "../lib/theme.ts";
 import { Link } from "../lib/router.tsx";
+import { AgentsPanel } from "./Agents.tsx";
 import { Logo, Moon, Sun } from "./Icons.tsx";
 
 export function ThemeToggle() {
@@ -43,7 +44,9 @@ export function Brand({ asLink = true }: { asLink?: boolean }) {
 /**
  * The top bar. It stays pinned to the top of the window while the page scrolls under it, and keeps
  * the page's scroll padding equal to its height, so anything scrolled into view (a hex Claude is
- * working on, a focused field) lands below it instead of behind it.
+ * working on, a focused field) lands below it instead of behind it. The agents panel (opened by the
+ * `AgentsToggle` each screen puts in its bar) sits inside it, so the panel moves with the bar and
+ * counts toward that height.
  */
 export function Header(
   { children, compact = false }: { children?: ComponentChildren; compact?: boolean },
@@ -65,13 +68,15 @@ export function Header(
     };
   }, []);
   return (
-    <header
-      ref={ref}
-      class={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4 border-b border-line bg-bg px-8 ${
-        compact ? "py-3.5" : "py-[18px]"
-      }`}
-    >
-      {children}
+    <header ref={ref} class="sticky top-0 z-30 border-b border-line bg-bg">
+      <div
+        class={`flex flex-wrap items-center justify-between gap-4 px-8 ${
+          compact ? "py-3.5" : "py-[18px]"
+        }`}
+      >
+        {children}
+      </div>
+      <AgentsPanel />
     </header>
   );
 }

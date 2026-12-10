@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { AgentsToggle } from "../components/Agents.tsx";
 import { api } from "../lib/api.ts";
 import { notify, notifyError } from "../lib/toasts.ts";
 import type { RecentProject } from "../../shared/views.ts";
@@ -115,6 +116,7 @@ export function Projects() {
     <Header>
       <Brand asLink={false} />
       <div class="flex items-center gap-2.5">
+        <AgentsToggle />
         <ThemeToggle />
         {state.status === "ready" && state.data.dataPath && (
           <span class="font-mono text-[13px] text-muted">{state.data.dataPath}</span>

@@ -41,6 +41,8 @@ const COLOURS: Record<Status, [string, string]> = {
   draft: ["--draft", "--draft-bg"],
   published: ["--published", "--published-bg"],
   available: ["--ready", "--ready-bg"],
+  running: ["--accent", "--accent-bg"],
+  ended: ["--muted", "--line-soft"],
 };
 
 const KIND_LABELS: Record<string, string> = {
@@ -57,6 +59,7 @@ const KIND_LABELS: Record<string, string> = {
   "core.bug": "B",
   "core.gate": "G",
   "core.pull_request": "PR",
+  "core.agent_instance": "A",
 };
 
 /** The short label drawn in a cell; custom kinds use the start of their qualifier. */

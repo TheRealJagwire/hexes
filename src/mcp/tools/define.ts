@@ -10,6 +10,8 @@ export interface ToolDef<S extends z.ZodObject> {
   /** Hints for clients: read-only tools can be auto-approved, destructive ones gated. */
   kind: "read" | "write" | "destructive";
   run: (args: z.infer<S>) => Promise<unknown>;
+  /** The hex a call is about, for Studio's activity; by default `hexIdOf` guesses it. */
+  hexOf?: (args: Record<string, unknown>, result: unknown) => string | null;
 }
 
 export function defineTool<S extends z.ZodObject>(def: ToolDef<S>): ToolDef<S> {
@@ -55,7 +57,9 @@ export function registerTool(server: McpServer, def: AnyTool, activity?: Activit
         activity?.record({
           tool: def.name,
           read: def.kind === "read",
-          hexId: hexIdOf(args, result),
+          hexId: def.hexOf
+            ? def.hexOf((args ?? {}) as Record<string, unknown>, result)
+            : hexIdOf(args, result),
         });
       }
     },

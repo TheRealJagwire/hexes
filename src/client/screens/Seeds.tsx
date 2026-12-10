@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { AgentsToggle } from "../components/Agents.tsx";
 import { SEED_DESCRIPTION_LIMIT } from "../../shared/constants.ts";
 import type { SeedView } from "../../shared/views.ts";
 import { api } from "../lib/api.ts";
@@ -152,6 +153,7 @@ export function Seeds() {
     <Header>
       <Brand />
       <div class="flex items-center gap-2.5">
+        <AgentsToggle />
         <ThemeToggle />
         <span class="font-mono text-[13px] text-muted">~/.hx/seeds/data.json</span>
       </div>

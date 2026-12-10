@@ -1,4 +1,5 @@
 import {
+  AGENT_KIND,
   HEX_ID_RE,
   REPO_PATH_KEY,
   roleOf,
@@ -192,6 +193,7 @@ const NOT_WORK = new Set([
   FACT_KIND,
   SEED_KIND,
   PULL_REQUEST_KIND,
+  AGENT_KIND,
 ]);
 
 /** Kinds whose work is done on a branch and merged through a pull request (story, bug, …). */
@@ -231,6 +233,8 @@ const STORY_ORDER: Record<Status, number> = {
   known: 5,
   closed: 6,
   retired: 6,
+  running: 1,
+  ended: 6,
 };
 
 export function sortStories(stories: readonly Hex[]): Hex[] {
@@ -349,6 +353,8 @@ const SUMMARY_ORDER: Record<Status, number> = {
   ready: 10,
   draft: 11,
   blocked: 12,
+  running: 7,
+  ended: 3,
 };
 
 /** "2 done · 1 in progress", in status-lifecycle order. */

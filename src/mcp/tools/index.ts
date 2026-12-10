@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { defaultStatus, PEOPLE_ONLY, type Status } from "../../shared/constants.ts";
+import {
+  AGENT_GONE_AFTER_MS,
+  AGENT_QUIET_AFTER_MS,
+  AGENT_REPORT_EVERY_MS,
+  defaultStatus,
+  PEOPLE_ONLY,
+  type Status,
+} from "../../shared/constants.ts";
 import { DomainError } from "../../server/core/errors.ts";
 import { AUTO_MERGE_KEY, IDEA_KIND, MAIN_BRANCH_KEY } from "../../shared/graph.ts";
 import {
@@ -53,6 +60,9 @@ async function refuseAutoMergeSetting(s: HexService, id: string, key: string): P
     );
   }
 }
+
+/** Core kinds made some other way: by people, by opening a pull request, by reporting. */
+const NOT_CREATED_HERE = new Set<string>(["pull_request", "idea", "agent_instance"]);
 
 const STATUS_RULES = "Statuses depend on the kind: designs and specs use blessed (set only by a " +
   "person in Studio) instead of ready; questions use answered instead of done, which needs a response; " +
@@ -267,7 +277,7 @@ export function buildTools(s: HexService) {
       name: "create_hex",
       description:
         `Create a hex in a project. Kinds are <category>.<qualifier>; core kinds: ${
-          CORE_KINDS.filter((k) => k !== "pull_request" && k !== "idea").map((k) => `core.${k}`)
+          CORE_KINDS.filter((k) => !NOT_CREATED_HERE.has(k)).map((k) => `core.${k}`)
             .join(", ")
         } (pull requests come from open_pull_request; ideas, core.idea, only from people). Conventions: designs depend on the project, and on the idea they design when there is one; specs and decisions depend on a design; ` +
         "epics depend on designs, specs and stories; gates depend on epics. A fact (core.fact) is one " +
@@ -450,6 +460,63 @@ export function buildTools(s: HexService) {
               ]),
             ].join("\n")
           ).join("\n"),
+        };
+      },
+    }),
+
+    // ── agent instances ───────────────────────────────────────────────────
+    defineTool({
+      name: "report_agent_status",
+      description: "Tell the people watching Studio what you, a running agent session, are " +
+        "doing. Studio lists every session in its top bar. Call it with no agent_id when you " +
+        "start work in a project: that creates your core.agent_instance hex, and its id comes " +
+        "back as agent_id. Keep that id for the whole session and pass it on every later report. " +
+        `Report at least every ${AGENT_REPORT_EVERY_MS / 1000} seconds while you work, and ` +
+        "whenever you start a new step or move to another hex. Studio marks you quiet after " +
+        `${AGENT_QUIET_AFTER_MS / 1000} seconds without a report. After ` +
+        `${AGENT_GONE_AFTER_MS / 60_000} minutes it takes you to have ended. Report with ` +
+        "ended: true when you finish. Each instance is deleted a day after it ends.",
+      kind: "write",
+      input: z.object({
+        project_id: HexIdSchema.describe("The project you are working in"),
+        agent_id: HexIdSchema.optional().describe(
+          "Your agent instance, from your first report. Leave it out only on the first one.",
+        ),
+        model: z.string().optional().describe(
+          "The model you run on, e.g. Opus-5-5 or GPT-6.2-Astra. Required on the first report.",
+        ),
+        title: z.string().optional().describe(
+          'A short name for this session, e.g. "Building the agents panel". Defaults to ' +
+            '"<model> session".',
+        ),
+        description: z.string().describe(
+          "What you are doing right now, in a sentence or two. It replaces the last one.",
+        ),
+        working_on: z.array(HexIdSchema).optional().describe(
+          "The hexes you are working on now. Replaces the list; leave it out to keep it.",
+        ),
+        ended: z.boolean().optional().describe("True on your last report, when you finish"),
+      }),
+      hexOf: (args) => {
+        const on = args.working_on;
+        return Array.isArray(on) && typeof on[0] === "string" ? on[0] : null;
+      },
+      run: async (a) => {
+        const agent = await s.reportAgent({
+          projectId: a.project_id,
+          agentId: a.agent_id,
+          model: a.model,
+          title: a.title,
+          description: a.description,
+          workingOn: a.working_on,
+          ended: a.ended,
+        });
+        return {
+          agent_id: agent.id,
+          status: agent.status,
+          ...(agent.status === "running"
+            ? { next_report_within_seconds: AGENT_REPORT_EVERY_MS / 1000 }
+            : {}),
         };
       },
     }),

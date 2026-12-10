@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { AgentsToggle } from "../components/Agents.tsx";
 import { REQUIRES_RESPONSE, roleOf, type Status } from "../../shared/constants.ts";
 import {
   ARCHIVED_KEY,
@@ -46,6 +47,8 @@ const STATUS_TEXT: Record<Status, string> = {
   draft: "text-draft",
   published: "text-published",
   available: "text-ready",
+  running: "text-accent",
+  ended: "text-muted",
 };
 
 /** Project crumbs go to the project screen; everything else to its hex screen. */
@@ -721,6 +724,7 @@ export function HexScreen({ id }: { id: string }) {
         header={
           <Header compact>
             <Brand />
+            <AgentsToggle />
             <ThemeToggle />
           </Header>
         }
@@ -752,6 +756,7 @@ export function HexScreen({ id }: { id: string }) {
     : (
       <Header compact>
         <Brand />
+        <AgentsToggle />
         <ThemeToggle />
       </Header>
     );

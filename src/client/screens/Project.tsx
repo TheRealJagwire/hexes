@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { AgentsToggle } from "../components/Agents.tsx";
 import { createContext } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { roleOf } from "../../shared/constants.ts";
@@ -688,6 +689,7 @@ export function ProjectHeader(
       </div>
       <HexSearch projectId={projectId} class="order-last w-full sm:order-none sm:w-80" />
       <div class="flex items-center gap-2.5">
+        <AgentsToggle />
         <ThemeToggle />
         {children ?? (
           <Link href={`/p/${projectId}/new`} class="btn-primary">

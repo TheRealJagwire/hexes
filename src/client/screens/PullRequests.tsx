@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { AgentsToggle } from "../components/Agents.tsx";
 import type { DiffFile, HexView, PullRequestDiff } from "../../shared/views.ts";
 import { api } from "../lib/api.ts";
 import { notify, notifyError } from "../lib/toasts.ts";
@@ -390,6 +391,7 @@ export function DiffScreen({ workId, prId }: { workId: string; prId: string }) {
     : (
       <Header compact>
         <Brand />
+        <AgentsToggle />
         <ThemeToggle />
       </Header>
     );
