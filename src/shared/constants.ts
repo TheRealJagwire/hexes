@@ -198,8 +198,11 @@ export const AGENT_MODEL_KEY = "model";
 export const AGENT_WORKING_ON_KEY = "working_on";
 /** Agent meta: when it ended, as an ISO time. */
 export const AGENT_ENDED_AT_KEY = "ended_at";
-/** How often a running agent reports what it is doing. */
-export const AGENT_REPORT_EVERY_MS = 20_000;
+/**
+ * The least time between two reports from one agent. Reports ride along with the agent's work
+ * calls, never on their own, since each step of its own re-reads the agent's whole context.
+ */
+export const AGENT_REPORT_GAP_MS = 20_000;
 /** A running agent with no report for this long is shown as quiet: it may be on a long step. */
 export const AGENT_QUIET_AFTER_MS = 60_000;
 /** A running agent with no report for this long is taken to have ended when it last reported. */

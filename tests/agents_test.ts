@@ -194,8 +194,7 @@ Deno.test("report_agent_status over MCP points activity at the work, not the age
       model: "GPT-6.2-Astra",
       description: "Hi",
     });
-    assertEquals(first.status, "running");
-    assertEquals(first.next_report_within_seconds, 20);
+    assertEquals(first, { agent_id: first.agent_id, status: "running" });
     assertEquals(activity.forProject(f.projectId).working, null, "no work named, no hex");
 
     await call({
