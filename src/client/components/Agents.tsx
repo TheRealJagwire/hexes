@@ -76,9 +76,7 @@ const PHASE_LABEL: Record<AgentPhase, string> = {
 export function AgentsToggle() {
   const { agents } = useAgents();
   const now = useNow();
-  const live = agents.status === "ready"
-    ? agents.data.agents.filter((a) => agentPhase(asHex(a), now) !== "ended").length
-    : 0;
+  const live = agents.status === "ready" ? runningAgents(agents.data.agents, now).length : 0;
   const open = agentsOpen.value;
   const label = live === 0 ? "No agents running" : `${plural(live, "agent")} running`;
   return (
@@ -108,6 +106,7 @@ export function AgentsPanel() {
   const { scope, agents } = useAgents();
   const now = useNow();
   if (!agentsOpen.value) return null;
+  const running = agents.status === "ready" ? runningAgents(agents.data.agents, now) : [];
   return (
     <section id={PANEL_ID} aria-label="Agents" class="border-t border-line bg-panel">
       <div class="max-h-[40vh] overflow-y-auto px-8 pt-3">
@@ -118,18 +117,16 @@ export function AgentsPanel() {
         {agents.status === "error" && (
           <p role="alert" class="m-0 text-sm text-danger">{agents.error}</p>
         )}
-        {agents.status === "ready" && (agents.data.agents.length === 0
+        {agents.status === "ready" && (running.length === 0
           ? (
-            <p class="m-0 text-sm text-muted">
-              No agents are reporting{scope ? " in this project" : ""}. An agent shows up here once
-              it calls <code class="font-mono">report_agent_status</code>.
+            <p class="m-0 pb-1 text-sm text-muted">
+              No agents are running{scope ? " in this project" : ""}. An agent shows up here while
+              it reports with <code class="font-mono">report_agent_status</code>.
             </p>
           )
           : (
             <ul class="m-0 list-none divide-y divide-line p-0">
-              {agents.data.agents.map((a) => (
-                <AgentRow key={a.id} agent={a} now={now} showProject={!scope} />
-              ))}
+              {running.map((a) => <AgentRow key={a.id} agent={a} now={now} showProject={!scope} />)}
             </ul>
           ))}
       </div>
@@ -168,15 +165,9 @@ function AgentRow(
   { agent, now, showProject }: { agent: AgentInstanceView; now: number; showProject: boolean },
 ) {
   const phase = agentPhase(asHex(agent), now);
-  const when = phase === "ended"
-    ? `ended ${relativeTime(agent.endedAt ?? agent.reportedAt, now)}`
-    : `${phase === "quiet" ? "quiet · " : ""}${shortAgo(agent.reportedAt, now)}`;
+  const when = `${phase === "quiet" ? "quiet · " : ""}${shortAgo(agent.reportedAt, now)}`;
   return (
-    <li
-      class={`flex min-w-0 items-center gap-2.5 py-1.5 text-sm ${
-        phase === "ended" ? "opacity-60" : ""
-      }`}
-    >
+    <li class="flex min-w-0 items-center gap-2.5 py-1.5 text-sm">
       <span class={`size-2 flex-none rounded-full ${DOT[phase]}`} aria-hidden="true" />
       <span class="sr-only">{PHASE_LABEL[phase]}:</span>
       <span class="flex-none rounded bg-accent-bg px-1.5 font-mono text-xs leading-5 text-accent">
@@ -231,6 +222,14 @@ export function clip(text: string, max: number): string {
   // A space right after the cut still ends a whole word, so look one character further for it.
   const space = line.slice(0, max).lastIndexOf(" ");
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * The agents still running at `now`: reporting, or quiet on a long step. Ones that said they ended,
+ * or have been silent past `AGENT_GONE_AFTER_MS`, are left out (the server keeps them a day).
+ */
+export function runningAgents(agents: readonly AgentInstanceView[], now: number) {
+  return agents.filter((a) => agentPhase(asHex(a), now) !== "ended");
 }
 
 /** "8s ago" under a minute, where `relativeTime` would only say "just now". */
