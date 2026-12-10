@@ -39,7 +39,6 @@ import {
   ChevronRight,
   Flow,
   GitBranch,
-  HexGrid,
   Plus,
   Unarchive,
 } from "../components/Icons.tsx";
@@ -1082,9 +1081,6 @@ export function ProjectScreen({ id }: { id: string }) {
         <Page
           header={
             <ProjectHeader projectId={id} title={project.title}>
-              <Link href={`/p/${id}/map`} class="btn">
-                <HexGrid size={16} /> Hex map
-              </Link>
               <Link href={`/p/${id}/workflows`} class="btn">
                 <Flow size={16} /> Workflows
               </Link>
